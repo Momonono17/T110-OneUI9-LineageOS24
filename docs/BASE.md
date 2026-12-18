@@ -26,62 +26,52 @@ Last checked: 2026-12-18.
 - Installation follows the LineageOS 16.0 instructions; thread replies
   mention TWRP 3.7.0 and a Lineage Recovery image linked inside the ZIP.
 
-## Download status (blocker)
+## Download status: done and verified (2026-12-18)
 
-The ROM ZIP and the `src` archive have **not** been downloaded yet.
+`goyawifi-24.0-beta3.zip` (1.1 GiB) was downloaded from the Google Drive
+link in the XDA first post. Outer ZIP SHA-256:
+`7a1ba4a2bf95ca42ee0d8c96bb50973bdd593fc821241e3e16187d4b60af066d`.
+It contains, verified by listing:
 
-- The download links live in the first XDA post, but the page text
-  extraction available to this audit strips the link targets: only the
-  file names are visible, not the URLs behind them. Web searches for
-  `goyawifi-lineageos24-beta3.zip`, `goyawifi-24.0-src-20261205`, and
-  `lineage-24.0-20261205-UNOFFICIAL-goyawifi` found no mirror, no
-  SourceForge/GitHub release, and no direct URL — only the XDA thread.
-- Next action: open the XDA thread in a real browser, follow the
-  `goyawifi-lineageos24-beta3.zip` download link in post #1, save the
-  file, and record its exact URL, size, and SHA-256 here. Do the same
-  for the `src` archive if beta3 still bundles one.
-- Until that is done, the following remain **unverified**: ZIP contents
-  (system/boot/vendor layout, `META-INF` updater-script and the
-  `goyawifi` device assert), `build.prop` values (Android version, SDK,
-  fingerprint, abilist), partition sizes, and package signature. None
-  of it is assumed in this document.
+- `lineage-24.0-20261214-UNOFFICIAL-goyawifi.zip` (973,608,857 bytes),
+  the flashable ROM: `system.new.dat.br`, `boot.img` (6.5 MB),
+  `recovery.img` (12.5 MB), updater-script, otacert
+- `goyawifi-24.0-beta3-sources.zip` (187,363,457 bytes): patch set for
+  bionic, frameworks, Connectivity, SystemUI, Jelly, Aperture, etc.
+- `Magisk-v31.1.apk`, `recovery.img`, `INSTALL.md`,
+  `RELEASE-NOTES.md`, `SHA256SUMS`
 
-## Sources: what is public, what is missing
+Release notes facts: LineageOS 24.0 / Android 17, userdebug, Magisk
+31.1 pre-patched boot, F-Droid/Aurora/NewPipe/VLC preinstalled, no
+Google apps, SELinux permissive, public test keys, tested booting on a
+real SM-T110 by the base author. Known issues: slow first launches
+(1 GB RAM), VP8/VP9 drops, 1080p stutter, DDR52 storage mode tested on
+one tablet only.
 
-Public today (checked 2026-12-18):
+## Sources: public on GitHub
 
-- Kernel: https://github.com/samsung-goya/android_kernel_samsung_goyawifi
-  (branch `ack-linux-4.19`).
-- Vendor blobs and Marvell hardware, both on the old `lineage-16.0`
-  branch: `samsung-goya/android_vendor_samsung_goyawifi`,
-  `samsung-goya/android_hardware_marvell_pxa-common`.
-- TWRP device tree: `samsung-goya/twrp_device_samsung_goyawifi`.
-- The `samsung-goya` organization has no LineageOS 24 device tree and
-  no platform manifest repository (the manifest linked from the
-  LineageOS 16.0 thread does not appear in the org listing).
+From the release notes, the exact source trees for this build:
 
-Missing for a reproducible source build:
+- Kernel: https://github.com/1Jesper1/android_kernel_samsung_lt02wifi_goyawifi
+  (branch `goyawifi-24.0`)
+- Device tree: https://github.com/1Jesper1/android_device_samsung_lt02wifi_goyawifi
+  (branch `goyawifi-24.0`)
+- pxa-common: https://github.com/1Jesper1/android_hardware_marvell_pxa-common
+  (branch `goyawifi-24.0`)
+- Build instructions and patches: https://github.com/1Jesper1/lt02-lineageos
 
-1. The exact device tree used for the LineageOS 24 build (only inside
-   the `src` archive, if it is still bundled).
-2. The vendor/HAL updates that let Android 17 run on the PXA986.
-3. The build manifest (which LineageOS 24.0 revision, which patches).
-4. The signing setup of the base build (needed to plan our own keys
-   and the matching recovery; see `docs/SIGNING.md`).
+This unblocks a reproducible source build. Still to plan: our own
+signing keys and matching recovery (base uses public test keys, see
+`docs/SIGNING.md`), and SELinux enforcing if feasible.
 
 ## Next concrete steps
 
-1. Download `goyawifi-lineageos24-beta3.zip` from the XDA thread with a
-   real browser; store it outside this repository; record URL, size,
-   and SHA-256 above; pin it in `scripts/fetch-base.sh`.
-2. Inspect the outer ZIP and the inner flashable ZIP: file list,
-   updater-script device assert, `build.prop`, partition images and
-   sizes, signature. Update this document with the verified facts.
-3. Inspect the `src` archive if present: device tree, kernel config,
-   vendor makefiles, manifest, build instructions. If it is gone, ask
-   in the thread/Discord for the device tree publication.
-4. Only then start integration: launcher first (pinned One UI Home
-   18.0.02.7, see `scripts/README.md`), overlays, shims, Magisk.
-5. No boot claim until a real SM-T110 tests a build: there is currently
+1. Pin the base download (Drive link, size, SHA-256 above) in
+   `scripts/fetch-base.sh`.
+2. Clone the 1Jesper1 source trees (kernel, device, pxa-common,
+   lt02-lineageos build instructions) and reproduce a stock build.
+3. Start integration: launcher first (pinned One UI Home 18.0.02.7,
+   see `scripts/README.md`), overlays, shims, mandatory Magisk.
+4. No boot claim until a real SM-T110 tests a build: there is currently
    no tablet at hand and no OTG adapter, so every build stays
    "untested" (see `docs/PLAN.md`).
