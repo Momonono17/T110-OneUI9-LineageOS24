@@ -55,7 +55,7 @@ For the SM-T110, two realistic paths:
 - Work comparable to the S3/S5 ports: instruction emulation,
   RIL/camera/audio shims, permissive SELinux at first.
 
-## What about the S23 and `zygote64_32`? (Monika's idea)
+## What about the S23 and `zygote64_32`?
 
 The Galaxy S23 does run One UI 9.0 / Android 17 and reports the ABIs
 `arm64-v8a, armeabi, armeabi-v7a`: it can run 32-bit apps. But

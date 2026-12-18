@@ -1,6 +1,6 @@
 # Debloat policy
 
-Monika's decision (2026-12-18): remove every useless Samsung app, like
+Decision (2026-12-18): remove every useless Samsung app, like
 Game Launcher, to free RAM. No Google services, no other imposed services.
 
 ## Principle: allowlist, not blocklist
@@ -61,7 +61,7 @@ those are the real enemy, plus apps that start at boot.
 
 ## Stripping Knox, Samsung account, and background junk
 
-Monika's rule: Knox, Samsung account, and anything useless or running
+Rule: Knox, Samsung account, and anything useless or running
 in the background gets removed. Applied at every level:
 
 - No Knox packages, libraries, or services in the ROM. The audit found

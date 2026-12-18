@@ -21,7 +21,7 @@ No Samsung services, no Knox, no 64-bit apps.
 
 ### Phase 1 — Libraries first (S4 port method)
 
-Monika's order (2026-12-18): libraries first, then Samsung SystemUI,
+Integration order (2026-12-18): libraries first, then Samsung SystemUI,
 then the whole Samsung ecosystem, the way the One UI port for the
 Galaxy S4 (and S3/S5) was done. See `docs/S4-PORT.md` for the method
 and what transfers to the SM-T110.
@@ -102,7 +102,7 @@ donor files. The result is identical, the repository stays online.
 
 ## Testing constraint
 
-Monika does not currently have the tablet at hand and has no OTG adapter:
+The tablet is not currently at hand and there is no OTG adapter:
 no real-device testing for now. Consequences:
 
 - Every build is "untested" until a tester or the tablet validates boot.

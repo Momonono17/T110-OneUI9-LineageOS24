@@ -1,6 +1,6 @@
 # Samsung libraries first: measured inventory of the first batch
 
-Monika's order (2026-12-18): libraries first, then Samsung
+Integration order (2026-12-18): libraries first, then Samsung
 SystemUI, then the rest of the Samsung ecosystem, S4-port style
 (see `docs/S4-PORT.md`). This document is the first measured step:
 the priority 32-bit Samsung libraries from the S23 donor
@@ -75,7 +75,7 @@ kept app proves it needs it.
 
 ## Translating ARMv8 code to ARMv7: what the "shim" really is
 
-Monika's idea: a shim that translates ARMv8 code to ARMv7. Two
+Idea: a shim that translates ARMv8 code to ARMv7. Two
 different layers must not be confused:
 
 - **API shims** translate *calls*: fake Knox, Samsung account stubs,

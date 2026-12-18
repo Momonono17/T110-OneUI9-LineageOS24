@@ -1,6 +1,6 @@
 # The Galaxy S4 / S3 / S5 One UI port method, and what we reuse
 
-Monika's direction (2026-12-18): libraries first, then Samsung
+Direction (2026-12-18): libraries first, then Samsung
 SystemUI, then the whole Samsung ecosystem, the way the One UI port
 for the Galaxy S4 was done. This document records how those ports
 actually work, what transfers to the SM-T110, and where our case

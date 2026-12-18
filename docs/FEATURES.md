@@ -1,12 +1,12 @@
 # Requested features
 
-Monika's decisions (2026-12-18): Bixby excluded like the rest of the
+Decisions (2026-12-18): Bixby excluded like the rest of the
 bloat (see `DEBLOAT.md`), **Magisk root by default**, and customization
 options in the spirit of UN1CA and the HyperOS ports.
 
 ## Root built in, mandatory
 
-Monika's decision: root is integrated and **cannot be removed** in
+Decision: root is integrated and **cannot be removed** in
 normal use. There is no non-rooted variant.
 
 - Root is **Magisk**, integrated in the boot image, manager app
@@ -58,9 +58,9 @@ Excluded, incompatible with the hardware or the debloat policy:
 - Samsung Dual Messenger (replaceable by LOS profiles/clones)
 - Anything requiring a Samsung account or a background service
 
-## DeX-style desktop mode (maybe, Monika's request)
+## DeX-style desktop mode
 
-Monika wants the DeX app ported. The donor audit therefore inventories
+The DeX app should be ported. The donor audit therefore inventories
 every DeX-related package in the S23 / Tab A11 partitions (DeX Home,
 MDX, Easy Connect...) with ABIs and dependencies, to check whether any
 standalone DeX component exists.
