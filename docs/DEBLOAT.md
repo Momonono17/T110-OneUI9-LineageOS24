@@ -63,7 +63,12 @@ in the background gets removed. Applied at every level:
   boot receivers are inventoried, and useless ones are disabled at
   build time (component disabling) or the app is dropped.
 - Grafted Samsung apps that merely *reference* Knox/account code get
-  stub shims that answer "not available" instead of the real services,
-  when the audit shows the dependency is optional at runtime. If an
-  app refuses to start without Knox/account, it is dropped and replaced
-  by the themed LineageOS equivalent. We do not ship Knox to save an app.
+  a **fake Knox shim**: stub APIs that answer "not available" instead
+  of the real services, when the audit shows the dependency is
+  optional at runtime. If an app refuses to start without
+  Knox/account, it is dropped and replaced by the themed LineageOS
+  equivalent. We do not ship Knox to save an app.
+- Samsung Pay / Wallet and every payment or attestation app are
+  excluded outright. The SM-T110 has no usable Knox e-fuse trust chain
+  for them anyway (and a tripped 0x1 warranty bit would block them on
+  newer devices): no fake attestation, no payment app, period.
