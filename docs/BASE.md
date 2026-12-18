@@ -70,8 +70,11 @@ signing keys and matching recovery (base uses public test keys, see
    `scripts/fetch-base.sh`.
 2. Clone the 1Jesper1 source trees (kernel, device, pxa-common,
    lt02-lineageos build instructions) and reproduce a stock build.
-3. Start integration: launcher first (pinned One UI Home 18.0.02.7,
-   see `scripts/README.md`), overlays, shims, mandatory Magisk.
+3. Start integration in Monika's order (see `docs/S4-PORT.md`):
+   kernel instruction emulation and 32-bit Samsung libraries first,
+   then Samsung SystemUI, then Samsung apps, launcher after
+   (pinned One UI Home 18.0.02.7, see `scripts/README.md`),
+   overlays, shims, mandatory Magisk.
 4. No boot claim until a real SM-T110 tests a build: there is currently
    no tablet at hand and no OTG adapter, so every build stays
    "untested" (see `docs/PLAN.md`).

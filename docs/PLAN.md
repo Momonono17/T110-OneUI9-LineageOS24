@@ -19,33 +19,53 @@ No Samsung services, no Knox, no 64-bit apps.
 - Record base bugs: VP9 black screen, split-screen, eBPF
   (data usage, firewall, data saver).
 
-### Phase 1 — One UI identity (RRO overlays)
-- Palette, rounded corners, typography, system icons.
-- One UI-style quick panel and notifications.
-- Lock screen, simplified Always On Display (optional, RAM).
-- Royalty-free system sounds and default wallpaper.
+### Phase 1 — Libraries first (S4 port method)
 
-### Phase 2 — Apps and libraries (Monika's method)
+Monika's order (2026-12-18): libraries first, then Samsung SystemUI,
+then the whole Samsung ecosystem, the way the One UI port for the
+Galaxy S4 (and S3/S5) was done. See `docs/S4-PORT.md` for the method
+and what transfers to the SM-T110.
+
+- Kernel instruction emulation (hardware division, VFPv4) in the
+  1Jesper1 `goyawifi-24.0` kernel, modeled on the Galaxy S3 port
+  patch. Nothing ARMv8-compiled runs before this exists.
+- 32-bit Samsung libraries, allowlist only, in the priority order of
+  `docs/S4-PORT.md`: framework support libraries and shims first,
+  media second, imaging only with a concrete app need. Never Knox,
+  payment, Bixby/AI, or HAL interfaces with no PXA986 implementation.
+- Fake Knox / Samsung-account shims, background services disabled.
+- Every library pinned by SHA-256, fetched from the donor at build
+  time, checked for ARMv8 instructions before integration.
+
+### Phase 2 — Samsung SystemUI, then Samsung apps
+
+- Samsung SystemUI once the libraries and framework shims it needs
+  exist. Candidate: Samsung's `com.android.systemui` Android 16
+  build, listed `noarch` (no native code) on APKMirror, to be
+  fetched and verified before any claim; the S23 `system_ext`
+  SystemUI remains unchecked and is likely arm64. If no usable
+  Samsung SystemUI survives verification, the LineageOS SystemUI
+  themed as One UI 9 stays, because an arm64 SystemUI cannot run
+  on the Cortex-A9. No exceptions, no faking.
+- The Samsung apps from the allowlist (`DEBLOAT.md`) that the donor
+  audit proves can run in 32-bit.
+- Tablet launcher after SystemUI and apps (pinned multi-arch
+  One UI Home 18.0.02.7, see `DEBLOAT.md`).
+- One UI identity (RRO overlays): palette, rounded corners,
+  typography, system icons, quick panel, lock screen, sounds and
+  wallpaper, light enough for 1 GB RAM.
+- `build.prop`: One UI version properties added
+  (`ro.build.version.oneui=90000` and friends) so apps and Settings
+  report One UI 9.0.
+- Magisk root built in, mandatory (`FEATURES.md`).
+- Remove LineageOS duplicates to save RAM.
 
 Take LineageOS 24, extract its `system.img`, and modify it by adding
-the Samsung libraries, the launcher, SystemUI, and everything else
+the Samsung libraries, SystemUI, the launcher, and everything else
 Samsung needs, then repack and sign with our own keys. The kernel is
 modified too, with Magisk root integrated and mandatory (see `FEATURES.md`).
 The modification steps themselves are source code and scripts on
 GitHub, so the modified image is reproducible:
-
-- The Samsung apps from the allowlist (`DEBLOAT.md`) that the donor
-  audit proves can run in 32-bit, tablet launcher first.
-- The 32-bit Samsung libraries those apps depend on, allowlist only.
-- Samsung SystemUI **if** the audit finds a usable 32-bit build;
-  otherwise the LineageOS SystemUI themed as One UI 9, because an
-  arm64 SystemUI cannot run on the Cortex-A9. No exceptions, no faking.
-- Fake Knox / Samsung-account shims, background services disabled.
-- `build.prop`: One UI version properties added
-  (`ro.build.version.oneui=90000` and friends) so apps and Settings
-  report One UI 9.0, plus the One UI identity from Phase 1.
-- Magisk root built in, mandatory (`FEATURES.md`).
-- Remove LineageOS duplicates to save RAM.
 
 Implementation is a proper **source port**, not `system.img` surgery.
 Everything we write goes on GitHub:
