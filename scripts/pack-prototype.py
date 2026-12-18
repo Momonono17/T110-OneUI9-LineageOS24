@@ -17,21 +17,30 @@ What this does, honestly:
 - Assembles the ROM ZIP from the base inner ZIP, flashes boot and
   the re-keyed recovery, installs the module into /data/adb/modules,
   replaces META-INF/com/android/otacert with our certificate, and
-  whole-file signs the ZIP (SignApk format) with our key.
+  whole-file signs the ZIP (SignApk format) twice, in one pass:
+  t110-oneui9-prototype.zip with our key (for our recovery) and
+  t110-oneui9-prototype-losrecovery.zip with the public AOSP testkey
+  (for the base LineageOS Recovery, which trusts testkey). The two
+  files are byte-identical outside the whole-file signature. The
+  testkey is public, so that variant proves nothing about who built
+  it; it exists only so testers can pick either recovery.
 
 Private keys and produced ZIPs stay outside this repository.
 Nothing here is tested on hardware. Do not flash without a backup
 and a tester device.
 """
 import argparse
+import base64
 import hashlib
 import io
 import json
 import lzma
 import os
+import shutil
 import struct
 import subprocess
 import sys
+import urllib.request
 import zipfile
 
 PAGE = 2048
@@ -48,6 +57,15 @@ LAUNCHER_SHA256 = \
     "a217f0d915002d558a40f858a1841a4feac0e3716b41419be5df04fc3302b6b3"
 MAGISK_SHA256 = \
     "89cefac0a318afa39fb3880c45c87b036c05bc1ebf02a7a715b7f8d7c26ac6e7"
+# Public AOSP testkey, fetched from the official source tree at pack
+# time and pinned by certificate fingerprint. The base LineageOS
+# Recovery carries this exact certificate in otacerts.zip, which is
+# why the losrecovery variant is accepted by it. Public key material:
+# anyone can sign with it, so it gives no authenticity guarantee.
+TESTKEY_CERT_SHA256 = \
+    "a40da80a59d170caa950cf15c18c454d47a39b26989d8b640ecd745ba71bf5dc"
+TESTKEY_BASE_URL = ("https://android.googlesource.com/platform/build/"
+                    "+/refs/heads/main/target/product/security/")
 
 
 def sha256(data):
@@ -138,6 +156,83 @@ def ensure_key(keydir):
     der = subprocess.run(["openssl", "x509", "-in", cert, "-outform", "DER"],
                          check=True, capture_output=True).stdout
     return key, cert, der
+
+
+def fetch_testkey(keydir):
+    """Return (key_pem, cert_pem, cert_der) for the public AOSP testkey.
+
+    Cached under keydir/testkey; downloaded from the official AOSP
+    source tree when missing. The certificate is pinned by SHA-256
+    fingerprint, so a substituted download fails the pack.
+    """
+    tdir = os.path.join(keydir, "testkey")
+    os.makedirs(tdir, exist_ok=True)
+    pk8 = os.path.join(tdir, "testkey.pk8")
+    cert = os.path.join(tdir, "testkey.x509.pem")
+    key = os.path.join(tdir, "testkey.pem")
+    for path, name in ((pk8, "testkey.pk8"), (cert, "testkey.x509.pem")):
+        if not os.path.exists(path):
+            url = TESTKEY_BASE_URL + name + "?format=TEXT"
+            with urllib.request.urlopen(url, timeout=60) as resp:
+                raw = base64.b64decode(resp.read())
+            with open(path, "wb") as fh:
+                fh.write(raw)
+    if not os.path.exists(key):
+        subprocess.run(["openssl", "pkcs8", "-inform", "DER", "-nocrypt",
+                        "-in", pk8, "-out", key],
+                       check=True, capture_output=True)
+        os.chmod(key, 0o600)
+    der = subprocess.run(["openssl", "x509", "-in", cert, "-outform", "DER"],
+                         check=True, capture_output=True).stdout
+    assert sha256(der) == TESTKEY_CERT_SHA256, \
+        "AOSP testkey certificate fingerprint mismatch"
+    return key, cert, der
+
+
+def file_sha256(path):
+    h = hashlib.sha256()
+    size = 0
+    with open(path, "rb") as fh:
+        while True:
+            chunk = fh.read(1 << 20)
+            if not chunk:
+                break
+            h.update(chunk)
+            size += len(chunk)
+    return size, h.hexdigest()
+
+
+def signed_region_sha256(path):
+    """Hash of everything except the whole-file signature comment."""
+    with open(path, "rb") as fh:
+        fh.seek(0, os.SEEK_END)
+        total = fh.tell()
+        fh.seek(total - 22)
+        eocd_tail = fh.read(22)
+        # EOCD may be followed only by the signature comment; scan back
+        # from the end for the EOCD signature within comment bounds.
+        comment_len = None
+        for back in range(22, min(total, 22 + 65557)):
+            fh.seek(total - back)
+            head = fh.read(4)
+            if head == b"PK\x05\x06":
+                fh.seek(total - back + 20)
+                comment_len = struct.unpack("<H", fh.read(2))[0]
+                if back == 22 + comment_len:
+                    eocd = total - back
+                    break
+        else:
+            raise AssertionError("EOCD not found")
+        fh.seek(0)
+        h = hashlib.sha256()
+        remaining = eocd + 20
+        while remaining > 0:
+            chunk = fh.read(min(1 << 20, remaining))
+            if not chunk:
+                break
+            h.update(chunk)
+            remaining -= len(chunk)
+    return h.hexdigest()
 
 
 def whole_file_sign(zip_path, key, cert):
@@ -339,19 +434,34 @@ set_progress(1.000000);
         out.writestr("install-t110.sh", install_sh)
         out.writestr("META-INF/com/google/android/updater-script", updater)
         out.writestr("META-INF/com/android/otacert", cert_der)
+    # Two signed variants of the identical unsigned ZIP, one per
+    # recovery choice. Copy before signing so the signed region of
+    # both files is byte-identical; only the signature differs.
+    los_path = os.path.join(args.out_dir,
+                            "t110-oneui9-prototype-losrecovery.zip")
+    shutil.copyfile(rom_path, los_path)
     sig_len = whole_file_sign(rom_path, key, cert)
-    rom = open(rom_path, "rb")
-    h = hashlib.sha256()
-    size = 0
-    while True:
-        chunk = rom.read(1 << 20)
-        if not chunk:
-            break
-        h.update(chunk)
-        size += len(chunk)
-    report["rom_zip"] = {"size": size, "sha256": h.hexdigest(),
+    size, digest = file_sha256(rom_path)
+    report["rom_zip"] = {"size": size, "sha256": digest,
                          "pkcs7_signature_bytes": sig_len,
-                         "whole_file_signed": True}
+                         "whole_file_signed": True,
+                         "signing_cert_sha256": sha256(cert_der),
+                         "for_recovery": "matching re-keyed recovery"}
+    tkey, tcert, tcert_der = fetch_testkey(args.key_dir)
+    report["testkey_cert_sha256"] = sha256(tcert_der)
+    tsig_len = whole_file_sign(los_path, tkey, tcert)
+    tsize, tdigest = file_sha256(los_path)
+    report["rom_zip_losrecovery"] = {
+        "size": tsize, "sha256": tdigest,
+        "pkcs7_signature_bytes": tsig_len,
+        "whole_file_signed": True,
+        "signing_cert_sha256": sha256(tcert_der),
+        "for_recovery": "base LineageOS Recovery (public AOSP testkey, "
+                        "no authenticity guarantee)"}
+    region = signed_region_sha256(rom_path)
+    assert region == signed_region_sha256(los_path), \
+        "signed regions differ between variants"
+    report["signed_region_sha256"] = region
     print(json.dumps(report, indent=2))
     with open(os.path.join(args.out_dir, "prototype-report.json"), "w") as fh:
         json.dump(report, fh, indent=2)

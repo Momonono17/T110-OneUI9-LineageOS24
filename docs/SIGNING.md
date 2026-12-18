@@ -44,3 +44,33 @@ method for unofficial builds.
   compiled in 32-bit for the Cortex-A9. Samsung's (S23/S24) are 64-bit
   and tied to their framework: we do not transplant them, we add
   framework-side shims if a Samsung app needs one.
+
+## Prototype: two signed variants, tester's choice of recovery
+
+The prototype pack (`scripts/pack-prototype.py`) emits the same ZIP
+twice, byte-identical outside the whole-file signature, so testers
+can keep whichever recovery they prefer:
+
+- `t110-oneui9-prototype.zip` — signed with our release key. Install
+  it from the matching re-keyed recovery shipped inside the ZIP
+  (flash that recovery first, Odin/Heimdall, then the ZIP).
+- `t110-oneui9-prototype-losrecovery.zip` — signed with the public
+  AOSP testkey. The base LineageOS 24 Recovery already trusts that
+  certificate (it sits in its `otacerts.zip` next to the LineageOS
+  certificate), so this variant installs directly from the base
+  recovery, no recovery swap needed first. The pack fetches the
+  testkey from the official AOSP source tree at build time and pins
+  the certificate by SHA-256 fingerprint
+  (`a40da80a…71bf5dc`), matching the copy measured in the base
+  recovery.
+
+**Honest warning:** the testkey private half is public — anyone on
+earth can sign a ZIP that the base recovery accepts. The
+losrecovery variant therefore carries **no authenticity guarantee**
+at all: it proves nothing about who built the file. It exists only
+as a testing convenience for people already on the base recovery.
+For anything beyond testing, prefer the variant signed with our
+key, and always check the published SHA-256 of the file you
+downloaded, whichever variant you pick. This is also why the
+testkey variant is a prototype-only measure, not a release policy:
+public builds ship signed with our keys and the matching recovery.
