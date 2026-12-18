@@ -19,11 +19,15 @@ those are the real enemy, plus apps that start at boot.
 - One UI Home (launcher) — **tablet** version preferred: donor Galaxy
   Tab A11 Wi-Fi SM-X130 (EUX, `X130XXU5CZK3`, One UI 9.0, 64+32-bit
   apps), for the landscape grid and taskbar suited to a tablet.
-  The launcher is also easy to find online in a multi-arch variant
-  (e.g. One UI Home 18.0.02.7, `arm64-v8a + armeabi-v7a`): the build
-  script fetches a pinned version, verifies its signature and SHA-256,
-  and checks the tablet layout resources before using it. The APK
-  itself is never committed to this repository.
+  The launcher is also easy to find online in a multi-arch variant:
+  One UI Home **18.0.02.7** (`arm64-v8a + armeabi-v7a`, minAPI 35,
+  38,215,280 bytes) was downloaded and verified on 2026-12-18: it
+  really contains `lib/armeabi-v7a/` native libraries, unlike the
+  arm64-only build in the S23 firmware. Pinned SHA-256:
+  `a217f0d915002d558a40f858a1841a4feac0e3716b41419be5df04fc3302b6b3`.
+  The build script fetches this pinned version, verifies signature and
+  SHA-256, and checks the tablet layout resources before using it.
+  The APK itself is never committed to this repository.
 - SystemUI / quick panel (or recreated, path A)
 - Settings
 - My Files
