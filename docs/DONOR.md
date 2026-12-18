@@ -37,7 +37,14 @@ For the SM-T110, two realistic paths:
 - Android 17 base that already boots on `goyawifi`.
 - Launcher, quick panel, icons, colors and lightweight apps recreated
   in open code, light enough for 1 GB of RAM.
-- Not the real Samsung framework, but the One UI 9 look and gestures.
+- Not only the look: the **32-bit Samsung libraries** that grafted apps
+  actually depend on are included too, when the audit proves they exist
+  in 32-bit form (APK-bundled `lib/armeabi-v7a` and `/system/lib`).
+  Only the needed libraries, allowlist-style — never the whole `lib64`,
+  never unused blobs. Proprietary libraries are not committed to this
+  repository; the build fetches them from the donor firmware locally.
+- Not the real Samsung framework, but the One UI 9 look and gestures,
+  plus every real 32-bit component that can honestly run.
 
 ### Path B — Real complete One UI, but version 2.0 (J4 donor)
 - One UI 2.0 (Android 10) system from the Galaxy J4 transplanted onto
