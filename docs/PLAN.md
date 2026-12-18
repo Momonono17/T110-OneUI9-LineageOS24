@@ -25,11 +25,27 @@ No Samsung services, no Knox, no 64-bit apps.
 - Lock screen, simplified Always On Display (optional, RAM).
 - Royalty-free system sounds and default wallpaper.
 
-### Phase 2 — Apps
-- Lightweight One UI-style launcher (grid, drawer, folders),
-  tablet layout preferred (see `DEBLOAT.md`).
-- Lightweight system apps: files, gallery, clock, calculator.
+### Phase 2 — Apps and libraries (Monika's method)
+
+Take LineageOS 24, extract its `system.img`, and put in everything we
+decided on, then repack and sign with our own keys:
+
+- The Samsung apps from the allowlist (`DEBLOAT.md`) that the donor
+  audit proves can run in 32-bit, tablet launcher first.
+- The 32-bit Samsung libraries those apps depend on, allowlist only.
+- Samsung SystemUI **if** the audit finds a usable 32-bit build;
+  otherwise the LineageOS SystemUI themed as One UI 9, because an
+  arm64 SystemUI cannot run on the Cortex-A9. No exceptions, no faking.
+- Fake Knox / Samsung-account shims, background services disabled.
+- `build.prop`: One UI version properties added
+  (`ro.build.version.oneui=90000` and friends) so apps and Settings
+  report One UI 9.0, plus the One UI identity from Phase 1.
+- Magisk pre-rooted variant + non-rooted variant (`FEATURES.md`).
 - Remove LineageOS duplicates to save RAM.
+
+Preferred implementation is a proper source build with these as
+product packages; direct `system.img` surgery is the fallback for
+prototyping, since it is harder to reproduce and update.
 
 ### Phase 3 — SM-T110 optimization
 - "Low RAM" memory profile, zRAM, background process limits.
