@@ -48,9 +48,16 @@ Excluded, incompatible with the hardware or the debloat policy:
 
 ## DeX-style desktop mode (maybe, Monika's request)
 
-Real Samsung DeX is out of reach: it is a feature of Samsung's 64-bit
-framework and SystemUI, built for far more powerful devices, and the
-SM-T110 has no usable external video output.
+Monika wants the DeX app ported. The donor audit therefore inventories
+every DeX-related package in the S23 / Tab A11 partitions (DeX Home,
+MDX, Easy Connect...) with ABIs and dependencies, to check whether any
+standalone DeX component exists.
+
+Expectation to verify: real Samsung DeX is not a standalone app. It is
+a feature of Samsung's 64-bit framework and SystemUI, built for far
+more powerful devices, and the SM-T110 has no usable external video
+output. If the audit confirms that, we port the **experience**, not
+the app.
 
 Realistic alternative, in the DeX spirit:
 
