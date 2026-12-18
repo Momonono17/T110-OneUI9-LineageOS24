@@ -49,3 +49,21 @@ those are the real enemy, plus apps that start at boot.
 4. No Knox / Samsung account / Galaxy Store dependency.
 5. If a Samsung app fails a criterion, take the light LineageOS/AOSP
    equivalent and theme it with One UI 9 colors.
+
+## Stripping Knox, Samsung account, and background junk
+
+Monika's rule: Knox, Samsung account, and anything useless or running
+in the background gets removed. Applied at every level:
+
+- No Knox packages, libraries, or services in the ROM. The audit found
+  Knox libraries in the donor `/system/lib` (`libknox*.so`): they stay
+  out, even though they exist in 32-bit form.
+- No Samsung account, no Galaxy Store, no sign-in prompts anywhere.
+- No permanent background services: every kept app's services and
+  boot receivers are inventoried, and useless ones are disabled at
+  build time (component disabling) or the app is dropped.
+- Grafted Samsung apps that merely *reference* Knox/account code get
+  stub shims that answer "not available" instead of the real services,
+  when the audit shows the dependency is optional at runtime. If an
+  app refuses to start without Knox/account, it is dropped and replaced
+  by the themed LineageOS equivalent. We do not ship Knox to save an app.
