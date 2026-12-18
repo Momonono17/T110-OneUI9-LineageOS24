@@ -60,6 +60,12 @@ them would get the repository taken down and helps nobody: the build
 script downloads the donor AP and extracts exactly the allowlisted
 files, so anyone can reproduce the ROM from our sources alone.
 
+Same rule for Samsung apps we modify ourselves, DeX included: a patched
+Samsung APK is still Samsung's copyrighted code, so the patched APK does
+not go on GitHub. What goes on GitHub is **our modification work** as
+patch scripts and source that the build applies to the locally extracted
+donor files. The result is identical, the repository stays online.
+
 ### Phase 3 — SM-T110 optimization
 - "Low RAM" memory profile, zRAM, background process limits.
 - Reduced animations for the GC1000 GPU.
