@@ -43,9 +43,22 @@ decided on, then repack and sign with our own keys:
 - Magisk pre-rooted variant + non-rooted variant (`FEATURES.md`).
 - Remove LineageOS duplicates to save RAM.
 
-Preferred implementation is a proper source build with these as
-product packages; direct `system.img` surgery is the fallback for
-prototyping, since it is harder to reproduce and update.
+Implementation is a proper **source port**, not `system.img` surgery.
+Everything we write goes on GitHub:
+
+- Kernel sources and patches (based on the samsung-goya 4.19 port)
+- Device tree, vendor makefiles, product configuration
+- Every shim we write (fake Knox, Samsung-account stubs, framework
+  compatibility layers), as source code
+- Overlays, T110 Settings, launcher/theme code
+- Build scripts that fetch the donor firmware locally and extract the
+  allowlisted 32-bit Samsung apps/libraries at build time
+
+The one thing that does **not** go on GitHub is Samsung's proprietary
+binaries themselves (APKs, `.so` libraries, firmware images). Uploading
+them would get the repository taken down and helps nobody: the build
+script downloads the donor AP and extracts exactly the allowlisted
+files, so anyone can reproduce the ROM from our sources alone.
 
 ### Phase 3 — SM-T110 optimization
 - "Low RAM" memory profile, zRAM, background process limits.
