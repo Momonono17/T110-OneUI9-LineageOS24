@@ -1,34 +1,41 @@
-# Sources et dépôts de base
+# Sources and base repositories
 
-## Base LineageOS 24 (SM-T110)
+## LineageOS 24 base (SM-T110)
 
-- Fil XDA — LineageOS 24.0 non officielle pour SM-T110/T111/T210/T211,
-  build `goyawifi-lineageos24-beta3.zip` :
+- XDA thread — unofficial LineageOS 24.0 for SM-T110/T111/T210/T211,
+  build `goyawifi-lineageos24-beta3.zip`:
   https://xdaforums.com/t/rom-unofficial-shared-lineageos-24-0-for-the-samsung-galaxy-tab-3-lite-7-0-sm-t110-sm-t111-sm-t210-sm-t211.4811602/
-- Noyau : https://github.com/samsung-goya/android_kernel_samsung_goyawifi
-  (branche `ack-linux-4.19`)
+- Kernel: https://github.com/samsung-goya/android_kernel_samsung_goyawifi
+  (branch `ack-linux-4.19`)
 
-## Équipe samsung-goya
+## samsung-goya team
 
-- Vendor (blobs) : https://github.com/samsung-goya/android_vendor_samsung_goyawifi
-  (branche `lineage-16.0`)
-- Hardware Marvell : https://github.com/samsung-goya/android_hardware_marvell_pxa-common
-  (branche `lineage-16.0`)
-- TWRP : https://github.com/samsung-goya/twrp_device_samsung_goyawifi
+- Vendor (blobs): https://github.com/samsung-goya/android_vendor_samsung_goyawifi
+  (branch `lineage-16.0`)
+- Marvell hardware: https://github.com/samsung-goya/android_hardware_marvell_pxa-common
+  (branch `lineage-16.0`)
+- TWRP: https://github.com/samsung-goya/twrp_device_samsung_goyawifi
+- QEMU emulator: https://github.com/samsung-goya/qemu-goyawifi
 
-## Bases plus anciennes (référence HALs)
+## Older bases (HAL reference)
 
-- LineageOS 14.1 : https://github.com/jakaco/lineageos-14.1-goyawifi
-- LineageOS 15.1 (port) : https://github.com/a3v9/lineageos-15.1-goyawifi-port
+- LineageOS 14.1: https://github.com/jakaco/lineageos-14.1-goyawifi
+- LineageOS 15.1 (port): https://github.com/a3v9/lineageos-15.1-goyawifi-port
 
-## Dépôts de Momonono17 déjà accessibles
+## Donor firmware (audit only, never redistributed)
 
-- `T110-ONEUI-2.0-PORT` — tentative One UI précédente (LICENSE uniquement)
-- `T110-Compiler` — vide pour le moment
-- `ios-port-pxa986`, `Marvell-PXA968-Driver-Wifi-Windows` — travaux PXA986
+- Galaxy S23 SM-S911B (EUX), One UI 9.0: `S911BXXSAGZK4`
+- Galaxy Tab A11 Wi-Fi SM-X130 (EUX), One UI 9.0: `X130XXU5CZK3`
+  (tablet launcher donor; 64-bit + 32-bit apps)
 
-## À récupérer en priorité
+## Momonono17 repositories already accessible
 
-1. Le ZIP `src` du fil XDA LineageOS 24 (sources du build bêta).
-2. Le device tree exact utilisé pour ce build, s'il est publié.
-3. Le recovery recommandé (Lineage Recovery ou TWRP 3.7.0 f2fs).
+- `T110-ONEUI-2.0-PORT` — previous One UI attempt (LICENSE only)
+- `T110-Compiler` — empty for now
+- `ios-port-pxa986`, `Marvell-PXA968-Driver-Wifi-Windows` — PXA986 work
+
+## To recover first
+
+1. The `src` ZIP from the LineageOS 24 XDA thread (beta build sources).
+2. The exact device tree used for that build, if published.
+3. The recommended recovery (Lineage Recovery or TWRP 3.7.0 with f2fs).

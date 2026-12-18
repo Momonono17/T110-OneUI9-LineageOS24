@@ -1,63 +1,65 @@
-# Plan du projet
+# Project plan
 
-## Principe
+## Principle
 
-Ne pas repartir de zéro : partir de la LineageOS 24 `goyawifi` qui boote
-déjà (Wi-Fi, Bluetooth, audio, caméras, GPS, MTP), et ajouter une couche
-One UI 9 légère par-dessus. L'alternative « Samsung Experience du Note 7 »
-reste possible comme thème secondaire, mais la base reste LineageOS 24.
+Do not start from scratch: start from the LineageOS 24 `goyawifi` build
+that already boots (Wi-Fi, Bluetooth, audio, cameras, GPS, MTP) and add a
+lightweight One UI 9 layer on top. The "Note 7 Samsung Experience" idea
+stays possible as a secondary theme, but the base remains LineageOS 24.
 
-Contrainte principale : **1 Go de RAM**. Chaque ajout doit être mesuré.
-Pas de services Samsung, pas de Knox, pas d'applications 64 bits.
+Main constraint: **1 GB of RAM**. Every addition must be measured.
+No Samsung services, no Knox, no 64-bit apps.
 
 ## Phases
 
-### Phase 0 — Base reproductible
-- Récupérer les sources exactes du build LineageOS 24 `goyawifi`
-  (device tree, vendor, manifest) — le fil XDA ne publie que le noyau.
-- Compiler un build vanilla et le flasher sur le SM-T110 de test.
-- Noter les bugs de base : VP9 écran noir, split-screen, eBPF
-  (usage data, pare-feu, économiseur de données).
+### Phase 0 — Reproducible base
+- Recover the exact sources of the LineageOS 24 `goyawifi` build
+  (device tree, vendor, manifest) — the XDA thread only publishes the kernel.
+- Build a vanilla build and flash it on the test SM-T110.
+- Record base bugs: VP9 black screen, split-screen, eBPF
+  (data usage, firewall, data saver).
 
-### Phase 1 — Identité One UI (overlays RRO)
-- Palette, coins arrondis, typographie, icônes système.
-- Panneau rapide et notifications style One UI.
-- Écran de verrouillage, Always On Display simplifié (optionnel, RAM).
-- Sons système et fond d'écran par défaut libres de droits.
+### Phase 1 — One UI identity (RRO overlays)
+- Palette, rounded corners, typography, system icons.
+- One UI-style quick panel and notifications.
+- Lock screen, simplified Always On Display (optional, RAM).
+- Royalty-free system sounds and default wallpaper.
 
-### Phase 2 — Applications
-- Lanceur léger style One UI (grille, tiroir, dossiers).
-- Applications système allégées : fichiers, galerie, horloge, calculatrice.
-- Retirer de LineageOS ce qui fait doublon pour gagner de la RAM.
+### Phase 2 — Apps
+- Lightweight One UI-style launcher (grid, drawer, folders),
+  tablet layout preferred (see `DEBLOAT.md`).
+- Lightweight system apps: files, gallery, clock, calculator.
+- Remove LineageOS duplicates to save RAM.
 
-### Phase 3 — Optimisation SM-T110
-- Profil mémoire « low RAM », zRAM, limites de processus en arrière-plan.
-- Animations réduites pour le GC1000.
-- Vérifier Wi-Fi, Bluetooth A2DP, caméra, vidéo 720p après chaque build.
+### Phase 3 — SM-T110 optimization
+- "Low RAM" memory profile, zRAM, background process limits.
+- Reduced animations for the GC1000 GPU.
+- Verify Wi-Fi, Bluetooth A2DP, camera, 720p video after every build.
 
-### Phase 4 — Publication
-- ZIP flashable avec vérification d'appareil (`goyawifi` uniquement).
-- Notes de version, SHA-256, instructions TWRP / Lineage Recovery.
-- Sauvegarde System + Boot + Data obligatoire avant flash.
+### Phase 4 — Release
+- Flashable ZIP with device check (`goyawifi` only).
+- Release notes, SHA-256, TWRP / Lineage Recovery instructions.
+- Mandatory System + Boot + Data backup before flashing.
 
-## Contrainte de test
+## Testing constraint
 
-Monika n'a pas la tablette sous la main et n'a pas d'adaptateur OTG :
-aucun test sur appareil réel pour le moment. Conséquences :
+Monika does not currently have the tablet at hand and has no OTG adapter:
+no real-device testing for now. Consequences:
 
-- Tout build est « non testé » tant qu'un testeur ou la tablette ne
-  valide pas le boot. Ne jamais annoncer une ROM comme fonctionnelle.
-- L'émulateur `samsung-goya/qemu-goyawifi` (machine QEMU `-M goyawifi`)
-  boote CM11, CM12.1, LineageOS 14.1 et TWRP, en rendu logiciel.
-  Il ne boote pas encore LineageOS 24 : utile pour le noyau et les
-  vieilles bases, pas pour valider la voie A.
-- Priorité aux vérifications statiques : ABI des APK, dépendances,
-  tailles de partitions, avant tout flash.
+- Every build is "untested" until a tester or the tablet validates boot.
+  Never announce a ROM as working before that.
+- The `samsung-goya/qemu-goyawifi` emulator (QEMU `-M goyawifi` machine)
+  boots CM11, CM12.1, LineageOS 14.1 and TWRP, with software rendering.
+  It does not boot LineageOS 24 yet: useful for the kernel and old bases,
+  not for validating the current plan.
+- Static checks first: APK ABIs, dependencies, partition sizes,
+  before any flash.
 
-## Risques connus
+## Known risks
 
-- Sources LineageOS 24 `goyawifi` incomplètes publiquement : sans le
-  device tree exact, on devra reconstruire depuis le ZIP `src` du fil XDA
-  et les dépôts samsung-goya (branche lineage-16.0) — gros travail.
-- Android 17 sur Cortex-A9 : performances limitées, pas de GApps lourdes.
-- Aucune application Samsung propriétaire ne tournera (64 bits, Knox).
+- Public LineageOS 24 `goyawifi` sources are incomplete: without the exact
+  device tree, we will have to rebuild from the XDA thread's `src` ZIP and
+  the samsung-goya repositories (lineage-16.0 branch) — a big job.
+- Android 17 on Cortex-A9: limited performance, no heavy GApps.
+- No proprietary Samsung app will run as-is (64-bit, Knox) unless the
+  donor audit proves a specific app ships usable 32-bit code.

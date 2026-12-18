@@ -1,96 +1,104 @@
-# Firmware donneur : pourquoi pas le S24, et quelle alternative
+# Donor firmware: why not the S24, and what instead
 
-Idée de départ : télécharger le firmware du Galaxy S24 (One UI 9,
-Android 17), retirer la téléphonie (messages, données mobiles, appels),
-puis transplanter bibliothèques, applications et lanceur sur la base
-LineageOS 24 du SM-T110 pour obtenir un One UI complet.
+Original idea: download the Galaxy S24 firmware (One UI 9, Android 17),
+strip telephony (messages, mobile data, calls), then transplant its
+libraries, apps and launcher onto the SM-T110's LineageOS 24 base to get
+a complete One UI.
 
-## Le blocage : l'architecture
+## The blocker: architecture
 
-- Galaxy S24 : ABI **`arm64-v8a` uniquement**. Ses bibliothèques natives
-  (`.so`) et une grande partie de ses applications système sont du code
-  64 bits.
-- SM-T110 : Marvell PXA986, Cortex-A9 **32 bits** (`armeabi-v7a`), 1 Go RAM.
-- Un processeur 32 bits ne peut pas exécuter du code 64 bits. Aucune
-  émulation d'instructions ne corrige ça : ce n'est pas une instruction
-  manquante, c'est la largeur des registres.
-- Même les APK sans code natif dépendent du framework Samsung
-  (`framework.jar`, `services.jar` modifiés, APIs `com.samsung.*`,
-  permissions signature, Knox). Les poser sur LineageOS 24 donne des
-  plantages, pas un One UI complet.
-- Le firmware S24 pèse plusieurs Go et contient du code propriétaire
-  Samsung : il ne sera pas redistribué dans ce dépôt.
+- Galaxy S24: **`arm64-v8a` only** ABI. Its native libraries (`.so`) and
+  most of its system apps are 64-bit code.
+- SM-T110: Marvell PXA986, **32-bit** Cortex-A9 (`armeabi-v7a`), 1 GB RAM.
+- A 32-bit CPU cannot execute 64-bit code. Instruction emulation does not
+  fix that: it is not a missing instruction, it is register width.
+- Even APKs without native code depend on the Samsung framework
+  (modified `framework.jar` / `services.jar`, `com.samsung.*` APIs,
+  signature permissions, Knox). Dropping them on LineageOS 24 gives
+  crashes, not a complete One UI.
+- The S24 firmware is several GB of proprietary Samsung code: it will
+  not be redistributed in this repository.
 
-Conclusion : **le transplant S24 → SM-T110 ne peut pas booter.**
-Ce n'est pas un problème d'effort, c'est un problème d'architecture.
+Conclusion: **an S24 → SM-T110 transplant cannot boot.** It is not an
+effort problem, it is an architecture problem.
 
-## Ce qui marche : un donneur One UI 32 bits
+## What works: a 32-bit One UI donor
 
-Les ports One UI réussis sur du vieux matériel 32 bits utilisent un
-donneur 32 bits. Exemple : les ports One UI 2.0 pour Galaxy S3 / S5 /
-S3 Neo prennent le système du **Galaxy J4 (SM-J400F)**, un des rares
-appareils One UI avec un userspace ARMv7 32 bits, et le posent sur le
-noyau + HALs LineageOS de l'appareil cible, avec émulation des
-instructions ARMv8 absentes du Cortex-A9 (division matérielle, VFPv4).
+Successful One UI ports on old 32-bit hardware use a 32-bit donor.
+Example: the One UI 2.0 ports for Galaxy S3 / S5 / S3 Neo take the
+system from the **Galaxy J4 (SM-J400F)**, one of the rare One UI devices
+with a 32-bit ARMv7 userspace, and place it on the target device's
+LineageOS kernel + HALs, with emulation of the ARMv8 instructions the
+Cortex-A9 lacks (hardware division, VFPv4).
 
-Pour le SM-T110, deux voies réalistes :
+For the SM-T110, two realistic paths:
 
-### Voie A — LineageOS 24 + expérience One UI 9 recréée (plan actuel)
-- Base Android 17 qui boote déjà sur `goyawifi`.
-- Lanceur, panneau rapide, icônes, couleurs, applis allégées recréés
-  en code libre, légers pour 1 Go de RAM.
-- Pas le vrai framework Samsung, mais l'aspect et les gestes One UI 9.
+### Path A — LineageOS 24 + recreated One UI 9 experience (current plan)
+- Android 17 base that already boots on `goyawifi`.
+- Launcher, quick panel, icons, colors and lightweight apps recreated
+  in open code, light enough for 1 GB of RAM.
+- Not the real Samsung framework, but the One UI 9 look and gestures.
 
-### Voie B — Vrai One UI complet, mais version 2.0 (donneur J4)
-- Système One UI 2.0 (Android 10) du Galaxy J4 transplanté sur le noyau
-  et les HALs du SM-T110, téléphonie retirée (tablette Wi-Fi).
-- Thème poussé vers l'aspect One UI 9 autant que possible.
-- On perd Android 17 / LineageOS 24 : le système donneur est Android 10,
-  il ne se greffe pas sur le framework d'Android 17.
-- Travail comparable aux ports S3/S5 : émulation d'instructions,
-  shims RIL/caméra/audio, SELinux permissif au début.
+### Path B — Real complete One UI, but version 2.0 (J4 donor)
+- One UI 2.0 (Android 10) system from the Galaxy J4 transplanted onto
+  the SM-T110 kernel and HALs, telephony stripped (Wi-Fi tablet).
+- Themed toward the One UI 9 look as far as possible.
+- We lose Android 17 / LineageOS 24: the donor system is Android 10 and
+  does not graft onto the Android 17 framework.
+- Work comparable to the S3/S5 ports: instruction emulation,
+  RIL/camera/audio shims, permissive SELinux at first.
 
-## Et le S23 en `zygote64_32` ? (idée de Monika)
+## What about the S23 and `zygote64_32`? (Monika's idea)
 
-Le Galaxy S23 est bien en One UI 9.0 / Android 17 et annonce les ABI
-`arm64-v8a, armeabi, armeabi-v7a` : il peut faire tourner des applis
-32 bits. Mais `zygote64_32` veut dire : zygote **64 bits primaire**
-(c'est lui qui lance `system_server`), zygote 32 bits **secondaire**
-uniquement pour les applis 32 bits tierces.
+The Galaxy S23 does run One UI 9.0 / Android 17 and reports the ABIs
+`arm64-v8a, armeabi, armeabi-v7a`: it can run 32-bit apps. But
+`zygote64_32` means: **64-bit primary** zygote (it launches
+`system_server`), **32-bit secondary** zygote only for third-party
+32-bit apps.
 
-Donc dans le firmware S23 :
+So in the S23 firmware:
 
-- `/system/lib` contient les versions 32 bits des bibliothèques
-  nécessaires aux applis 32 bits, **pas** un système 32 bits complet.
-- `init`, `servicemanager`, `surfaceflinger`, `system_server` et leurs
-  bibliothèques natives restent en 64 bits (`lib64`).
-- Les applis Samsung système tournent dans le processus primaire :
-  beaucoup sont `arm64-v8a` uniquement. Certaines existent en variante
-  `arm64-v8a + armeabi-v7a` (ex. One UI Home 18.0.02.7), d'autres non.
-  Ça se vérifie APK par APK, dossier `lib/` à l'appui.
-- Même une appli Samsung 32 bits appelle les APIs du framework Samsung
-  (`com.samsung.*`, permissions signature) absentes de LineageOS :
-  il faudra des shims, appli par appli.
-- Le code 32 bits du S23 est compilé pour ARMv8 (Cortex-A510 et +) :
-  division matérielle, VFPv4, etc. Le Cortex-A9 aura besoin de
-  l'émulation d'instructions déjà utilisée par les ports J4.
+- `/system/lib` holds the 32-bit versions of the libraries 32-bit apps
+  need, **not** a complete 32-bit system.
+- `init`, `servicemanager`, `surfaceflinger`, `system_server` and their
+  native libraries stay 64-bit (`lib64`).
+- Samsung system apps run in the primary process: many are
+  `arm64-v8a` only. Some exist in `arm64-v8a + armeabi-v7a` variants
+  (e.g. One UI Home 18.0.02.7), others do not. This is checked APK by
+  APK, `lib/` folder included.
+- Even a 32-bit Samsung app calls Samsung framework APIs
+  (`com.samsung.*`, signature permissions) that LineageOS does not have:
+  shims will be needed, app by app.
+- The S23's 32-bit code is compiled for ARMv8 (Cortex-A510 and up):
+  hardware division, VFPv4, etc. The Cortex-A9 will need the instruction
+  emulation already used by the J4 ports.
 
-### Audit à faire avant de promettre quoi que ce soit
+### Audit before promising anything
 
-1. Extraire le firmware S23 (SM-S911B, One UI 9) **en local uniquement**
-   — aucun fichier propriétaire Samsung ne va dans ce dépôt.
-2. Inventorier chaque appli Samsung visée (lanceur, SystemUI, Réglages,
-   Galerie, Fichiers...) : ABI présentes, taille, APIs Samsung utilisées.
-3. Classer : utilisable en 32 bits / arm64 uniquement / dépendance Knox.
-4. Tester les candidates une par une sur LineageOS 24 avec shims.
+1. Extract the S23 firmware (SM-S911B, One UI 9) **locally only** —
+   no proprietary Samsung file goes into this repository. Only the AP
+   archive is streamed, and only the `system`, `system_ext` and
+   `product` partitions are extracted.
+2. Inventory every targeted Samsung app (launcher, SystemUI, Settings,
+   Gallery, Files...): ABIs present, size, Samsung APIs used,
+   background services, Knox/account dependencies.
+3. Classify: usable in 32-bit / arm64 only / Knox-dependent.
+4. Test candidates one by one on LineageOS 24 with shims.
 
-Si le lanceur et SystemUI sont arm64 uniquement dans le firmware S23,
-le « One UI 9 complet » est définitivement impossible sur SM-T110, et
-il ne restera que les voies A et B ci-dessous. Si certaines applis sont
-multi-arch, on pourra en greffer quelques-unes sur la voie A.
+The tablet launcher donor is the Galaxy Tab A11 Wi-Fi (SM-X130, EUX,
+`X130XXU5CZK3`, One UI 9.0, 64-bit + 32-bit apps): its One UI Home has
+the landscape grid and taskbar suited to a tablet. It is audited the
+same way and compared against the S23 launcher.
 
-## Décision à prendre
+Results go in `docs/S23-AUDIT.md` (inventory text only).
 
-Voie A (moderne, recréée) ou voie B (vrai One UI, mais ancien) ?
-Les deux ne se mélangent pas : on ne peut pas avoir le framework
-One UI 9 du S24 **et** le Cortex-A9 du SM-T110 dans la même ROM.
+If the launcher and SystemUI are arm64-only in the donor firmware,
+"complete One UI 9" is definitively impossible on the SM-T110, and only
+paths A and B remain. If some apps are multi-arch, a few of them can be
+grafted onto path A.
+
+## Decision
+
+Path A (modern, recreated) or path B (real One UI, but old)?
+The two do not mix: you cannot have the S24's One UI 9 framework **and**
+the SM-T110's Cortex-A9 in the same ROM.

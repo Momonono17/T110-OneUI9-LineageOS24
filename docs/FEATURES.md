@@ -1,72 +1,70 @@
-# Fonctionnalités demandées
+# Requested features
 
-Décisions de Monika (2026-12-18) : Bixby exclu comme le reste du
-bloat (voir `DEBLOAT.md`), **root Magisk par défaut**, et des options
-de personnalisation dans l'esprit d'UN1CA et des ports HyperOS.
+Monika's decisions (2026-12-18): Bixby excluded like the rest of the
+bloat (see `DEBLOAT.md`), **Magisk root by default**, and customization
+options in the spirit of UN1CA and the HyperOS ports.
 
-## Root Magisk par défaut
+## Magisk root by default
 
-- Le build principal est pré-rooté : boot image patchée Magisk dans
-  le ZIP, application Magisk incluse, Zygisk activable.
-- Conséquences à assumer et documenter dans les notes de version :
-  - certaines applis (banque, DRM) détecteront le root ;
-  - pas de services Google dans la ROM, donc pas de Play Integrity
-    à contourner par défaut ;
-  - chaque mise à jour OTA doit re-patcher le boot, sinon perte du root.
-- Publier aussi une variante non rootée du même build pour les
-  utilisateurs qui n'en veulent pas. Même code, boot non patché.
-- Ne jamais embarquer de modules Magisk tiers par défaut : l'utilisateur
-  installe les siens.
+- The main build is pre-rooted: Magisk-patched boot image in the ZIP,
+  Magisk app included, Zygisk available.
+- Consequences to accept and document in the release notes:
+  - some apps (banking, DRM) will detect root;
+  - no Google services in the ROM, so no Play Integrity to bypass
+    by default;
+  - every OTA update must re-patch the boot image, or root is lost.
+- Also publish a non-rooted variant of the same build for users who do
+  not want root. Same code, unpatched boot.
+- Never bundle third-party Magisk modules by default: users install
+  their own.
 
-## Menu d'options personnalisées (« T110 Settings »)
+## Custom settings menu ("T110 Settings")
 
-Inspiré des toggles UN1CA Settings, adapté à LineageOS 24 et à 1 Go
-de RAM. Une appli système légère, pas de service permanent.
+Inspired by the UN1CA Settings toggles, adapted to LineageOS 24 and
+1 GB of RAM. A lightweight system app, no permanent service.
 
-Candidats réalistes sur notre base :
+Realistic candidates on our base:
 
-- Vitesse réseau dans la barre d'état
-- Flou (blur) du panneau rapide : activable, **désactivé par défaut**
-  pour la RAM et le GPU Vivante
-- Vitesse des animations du lanceur / système
-- Captures d'écran dans les applis « sécurisées » (toggle)
-- Détection de capture d'écran par les applis (toggle)
-- Autoriser le downgrade d'applis (toggle)
-- Autoriser l'installation d'applis à vieux targetSdk (toggle)
-- Masquer les options développeur aux applis (toggle)
-- Polices personnalisées
-- Menu power étendu : redémarrer en recovery / download
-- Double tap pour éteindre l'écran, gestes de la barre d'état
-- Thème One UI 9 clair/sombre, icônes, sons, fond d'écran S23
+- Network speed in the status bar
+- Quick panel blur: toggleable, **off by default** for RAM and the
+  Vivante GPU
+- Launcher / system animation speed
+- Screenshots in "secure" apps (toggle)
+- Screenshot detection by apps (toggle)
+- Allow app downgrade (toggle)
+- Allow installing apps with an old targetSdk (toggle)
+- Hide developer options from apps (toggle)
+- Custom fonts
+- Extended power menu: reboot to recovery / download mode
+- Double-tap to turn the screen off, status bar gestures
+- One UI 9 light/dark theme, icons, sounds, S23 wallpaper
 
-À exclure, incompatible avec le matériel ou la politique debloat :
+Excluded, incompatible with the hardware or the debloat policy:
 
-- Galaxy AI, Bixby, AOD plein écran, blur natif permanent
-- Play Integrity Fix / spoof d'attestation (pas de Google par défaut)
-- Dual Messenger Samsung (remplaçable par les profils/clones LOS)
-- Tout ce qui exige un compte Samsung ou un service en arrière-plan
+- Galaxy AI, Bixby, full-screen AOD, permanent native blur
+- Play Integrity Fix / attestation spoofing (no Google by default)
+- Samsung Dual Messenger (replaceable by LOS profiles/clones)
+- Anything requiring a Samsung account or a background service
 
-## Mode bureau type DeX (peut-être, demande de Monika)
+## DeX-style desktop mode (maybe, Monika's request)
 
-Le vrai Samsung DeX est hors de portée : c'est une fonction du
-framework et de SystemUI Samsung en 64 bits, pensée pour des
-appareils bien plus puissants, et le SM-T110 n'a pas de sortie vidéo
-externe exploitable.
+Real Samsung DeX is out of reach: it is a feature of Samsung's 64-bit
+framework and SystemUI, built for far more powerful devices, and the
+SM-T110 has no usable external video output.
 
-Alternative réaliste, dans l'esprit DeX :
+Realistic alternative, in the DeX spirit:
 
-- Fenêtres libres (freeform / desktop windowing d'Android 17)
-  activables dans T110 Settings, désactivées par défaut.
-- Barre des tâches du lanceur tablette (donneur Tab A11).
-- Limite stricte du nombre de fenêtres simultanées (2-3) pour
-  protéger le 1 Go de RAM.
-- Sur l'écran 1024x600, c'est un confort d'appoint, pas un poste
-  de travail : à présenter comme « mode bureau léger », pas DeX.
+- Freeform windows (Android 17 desktop windowing) toggleable in
+  T110 Settings, off by default.
+- Taskbar from the tablet launcher (Tab A11 donor).
+- Strict limit on simultaneous windows (2-3) to protect the 1 GB RAM.
+- On the 1024x600 screen this is a convenience, not a workstation:
+  present it as a "lightweight desktop mode", not DeX.
 
-## Ordre de réalisation
+## Build order
 
-1. Base LineageOS 24 bootable et signée avec nos clés.
-2. Debloat + thème One UI 9.
-3. Magisk préinstallé (variante rootée + non rootée).
-4. T110 Settings, un toggle à la fois, testé statiquement puis par
-   un testeur sur appareil.
+1. Bootable LineageOS 24 base, signed with our keys.
+2. Debloat + One UI 9 theme.
+3. Magisk preinstalled (rooted + non-rooted variants).
+4. T110 Settings, one toggle at a time, statically checked then
+   device-tested by a tester.

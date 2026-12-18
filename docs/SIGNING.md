@@ -1,48 +1,46 @@
-# Signature du ZIP et recovery
+# ZIP signing and recovery
 
-Question : la tablette tourne sous le recovery LineageOS, faudra-t-il
-une fausse signature LineageOS pour ne pas être bloqué ?
+Question: the tablet runs LineageOS Recovery — will we need a fake
+LineageOS signature so it does not block us?
 
-Réponse : **non, et on ne fera pas de fausse signature officielle.**
-On signera avec **nos propres clés**, et on fournira le recovery qui
-va avec. C'est la méthode normale des builds non officielles.
+Answer: **no, and we will not fake an official signature.** We will sign
+with **our own keys** and ship the matching recovery. That is the normal
+method for unofficial builds.
 
-## Comment ça marche
+## How it works
 
-- Le recovery vérifie que le ZIP OTA est signé par une clé dont la
-  partie publique est dans le recovery (`/res/keys`) et dans le système
-  (`/system/etc/security/otacerts.zip`). Sinon, installation refusée.
-- Un build non officiel est signé soit avec les clés de test publiques
-  d'Android, soit avec les clés privées du mainteneur.
-- La clé privée officielle LineageOS n'est pas publique : impossible
-  (et pas souhaitable) de signer « comme l'officiel ».
+- Recovery checks that the OTA ZIP is signed by a key whose public part
+  is in the recovery (`/res/keys`) and in the system
+  (`/system/etc/security/otacerts.zip`). Otherwise installation is refused.
+- An unofficial build is signed either with Android's public test keys
+  or with the maintainer's private keys.
+- The official LineageOS private key is not public: signing "as official"
+  is impossible (and not desirable).
 
-## Notre méthode
+## Our method
 
-1. Générer notre jeu de clés une seule fois (`releasekey`, `platform`,
-   `shared`, `media`, plus les clés APEX en RSA4096 pour LOS ≥ 19.1),
-   avec `development/tools/make_key`.
-2. **Les clés privées ne vont jamais dans ce dépôt**, ni dans aucun
-   dépôt. Elles restent hors ligne, avec sauvegarde chiffrée.
-3. Signer le build : `sign_target_files_apks`, puis
+1. Generate our key set once (`releasekey`, `platform`, `shared`,
+   `media`, plus RSA4096 APEX keys for LOS ≥ 19.1) with
+   `development/tools/make_key`.
+2. **Private keys never go into this repository**, or any repository.
+   They stay offline, with an encrypted backup.
+3. Sign the build: `sign_target_files_apks`, then
    `ota_from_target_files -k ~/.android-certs/releasekey`.
-4. Compiler le recovery LineageOS depuis le même arbre : il embarque
-   automatiquement notre clé publique, donc il acceptera nos ZIP.
-5. Publier ROM + recovery ensemble, avec les SHA-256. L'utilisateur
-   flashe d'abord notre recovery (Odin/Heimdall), puis le ZIP.
+4. Build LineageOS Recovery from the same tree: it automatically embeds
+   our public key, so it will accept our ZIPs.
+5. Publish ROM + recovery together, with SHA-256 sums. The user flashes
+   our recovery first (Odin/Heimdall), then the ZIP.
 
-## Alternatives et pièges
+## Alternatives and pitfalls
 
-- **TWRP** peut installer un ZIP sans vérification de signature
-  (option désactivable). Pratique pour les testeurs, mais on ne doit
-  pas en dépendre pour la publication.
-- Changer de clés en cours de route casse les mises à jour et l'accès
-  aux données des applis système : on choisit nos clés dès le premier
-  build public et on les garde.
-- Passer d'un build signé par quelqu'un d'autre (ex. le LOS24 bêta
-  actuel) au nôtre demandera un wipe, ou un build de migration de clés.
-  À annoncer clairement dans les notes de version.
-- `mediaserver` / `system_server` : on garde ceux de LineageOS 24,
-  déjà compilés en 32 bits pour le Cortex-A9. Ceux de Samsung (S23/S24)
-  sont en 64 bits et liés à leur framework : on ne les transplante pas,
-  on ajoute des shims côté framework si une appli Samsung en a besoin.
+- **TWRP** can install a ZIP without signature verification (toggleable
+  option). Handy for testers, but releases must not depend on it.
+- Changing keys mid-way breaks updates and system app data access:
+  pick our keys from the first public build and keep them.
+- Moving from a build signed by someone else (e.g. the current LOS24
+  beta) to ours will require a wipe, or a key-migration build. State
+  this clearly in the release notes.
+- `mediaserver` / `system_server`: we keep LineageOS 24's, already
+  compiled in 32-bit for the Cortex-A9. Samsung's (S23/S24) are 64-bit
+  and tied to their framework: we do not transplant them, we add
+  framework-side shims if a Samsung app needs one.

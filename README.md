@@ -1,49 +1,56 @@
 # T110 One UI 9 — LineageOS 24
 
-Expérience inspirée de One UI 9, construite sur LineageOS 24, pour la
+A One UI 9-inspired experience built on LineageOS 24 for the
 **Samsung Galaxy Tab 3 Lite 7.0 Wi-Fi (SM-T110, `goyawifi`)**.
 
-> **Important — ce que ce projet est, et n'est pas**
+> **Important — what this project is, and is not**
 >
-> One UI est le framework propriétaire de Samsung : ses applications et
-> bibliothèques sont fermées et compilées pour des appareils 64 bits récents.
-> Elles ne peuvent pas être portées telles quelles sur le SM-T110
-> (Marvell PXA986, Cortex-A9 32 bits, 1 Go de RAM).
+> One UI is Samsung's proprietary framework: its apps and libraries are
+> closed source and compiled for modern 64-bit devices. They cannot be
+> ported as-is to the SM-T110 (Marvell PXA986, 32-bit Cortex-A9, 1 GB RAM).
 >
-> Ce projet recrée donc l'**expérience** One UI 9 — lanceur, panneau rapide,
-> icônes, couleurs, sons, applications système allégées — par-dessus la base
-> LineageOS 24 déjà fonctionnelle sur `goyawifi`, en restant assez léger
-> pour 1 Go de RAM. Aucun fichier propriétaire Samsung n'est inclus.
+> This project therefore recreates the One UI 9 **experience** — launcher,
+> quick panel, icons, colors, sounds, lightweight system apps — on top of
+> the LineageOS 24 base that already boots on `goyawifi`, staying light
+> enough for 1 GB of RAM. No proprietary Samsung files are included in
+> this repository.
+>
+> An audit of the Galaxy S23 (One UI 9, `zygote64_32`) and Galaxy Tab A11
+> firmware is in progress to check which Samsung apps, if any, ship usable
+> 32-bit code that could be grafted onto the base. See `docs/DONOR.md`.
 
-## Appareil cible
+## Target device
 
 | | |
 |---|---|
-| Modèle | Samsung Galaxy Tab 3 Lite 7.0 Wi-Fi, SM-T110 |
-| Nom de code | `goyawifi` |
-| SoC | Marvell PXA986, double Cortex-A9 @ 1,2 GHz, ARMv7 32 bits |
-| RAM / stockage | 1 Go / 8 Go |
+| Model | Samsung Galaxy Tab 3 Lite 7.0 Wi-Fi, SM-T110 |
+| Codename | `goyawifi` |
+| SoC | Marvell PXA986, dual Cortex-A9 @ 1.2 GHz, ARMv7 32-bit |
+| RAM / storage | 1 GB / 8 GB |
 | GPU | Vivante GC1000 |
-| Base | LineageOS 24.0 (Android 17), noyau Linux 4.19 (port samsung-goya) |
+| Base | LineageOS 24.0 (Android 17), Linux 4.19 kernel (samsung-goya port) |
 
-Ne flashez **jamais** ceci sur un SM-T113, SM-T116 ou Galaxy Tab 3 7.0
-(T210/T211) : matériel différent, risque de brick.
+Never flash this on an SM-T113, SM-T116, or Galaxy Tab 3 7.0 (T210/T211):
+different hardware, brick risk.
 
-## État
+## Status
 
-- [x] Base LineageOS 24 `goyawifi` identifiée (build non officielle, bêta)
-- [ ] Sources complètes de la base récupérées et build reproductible
-- [ ] Overlay One UI : couleurs, icônes, panneau rapide
-- [ ] Lanceur et applications système allégées
-- [ ] Premier ZIP flashable testé sur SM-T110
-- [ ] Correctifs : VP9, split-screen, eBPF (bugs connus de la base)
+- [x] LineageOS 24 `goyawifi` base identified (unofficial beta build)
+- [ ] Full base sources recovered, reproducible build
+- [ ] S23 / Tab A11 donor audit finished (`docs/S23-AUDIT.md`)
+- [ ] One UI overlay: colors, icons, quick panel
+- [ ] Tablet-style launcher and lightweight system apps
+- [ ] Magisk pre-rooted variant + non-rooted variant
+- [ ] Custom settings menu ("T110 Settings")
+- [ ] First flashable ZIP tested on a real SM-T110
+- [ ] Fixes: VP9, split-screen, eBPF (known base bugs)
 
-## Crédits
+## Credits
 
-- Jespert — LineageOS 24.0 pour `goyawifi`
-- run4r.ses / équipe samsung-goya — port du noyau Linux 4.19
-- jakaco — LineageOS 14.1 `goyawifi` (HALs, installateur)
-- Projet LineageOS
+- Jespert — LineageOS 24.0 for `goyawifi`
+- run4r.ses / samsung-goya team — Linux 4.19 kernel port
+- jakaco — LineageOS 14.1 `goyawifi` (HALs, installer)
+- The LineageOS project
 
-Voir `docs/PLAN.md` pour la feuille de route et `docs/SOURCES.md` pour
-les dépôts utilisés.
+See `docs/PLAN.md` for the roadmap and `docs/SOURCES.md` for the
+repositories used.
