@@ -17,6 +17,10 @@ normal use. There is no non-rooted variant.
   - no Google services in the ROM, so no Play Integrity to bypass
     by default;
   - every OTA update must re-patch the boot image, or root is lost.
+- The bundled Magisk manager is our own build from Magisk's open
+  source with the **"Uninstall Magisk / remove root" option removed**,
+  matching the mandatory-root policy. The manager source changes are
+  published in this repository like everything else we write.
 - Never bundle third-party modules by default: users install their own.
 
 ## Custom settings menu ("T110 Settings")
