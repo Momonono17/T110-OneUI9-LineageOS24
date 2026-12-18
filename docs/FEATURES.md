@@ -80,6 +80,24 @@ Realistic alternative, in the DeX spirit:
 - On the 1024x600 screen this is a convenience, not a workstation:
   present it as a "lightweight desktop mode", not DeX.
 
+## Boot animation: Samsung style, portrait
+
+The boot animation is the Samsung one, in portrait. The donor
+firmware ships it as proprietary QMG files
+(`system/media/bootsamsung.qmg`, `bootsamsungloop.qmg`), which the
+LineageOS bootanimation binary cannot read, and Samsung assets are
+never committed to this repository. So
+`scripts/make-bootanimation.py` recreates the classic look from
+code only: white letter-spaced SAMSUNG wordmark centered on black,
+one-second fade-in, then a gentle pulse loop.
+
+Format: standard Android `bootanimation.zip` (stored entries,
+`desc.txt` + PNG frames), 600x1024 portrait for the SM-T110 panel,
+30 fps, `part0` plays once and `part1` loops until boot completes.
+It ships in the Magisk module as `system/media/bootanimation.zip`,
+magic-mounted over the LineageOS animation (600x200, 2 fps in the
+base device tree). Untested on hardware like everything else here.
+
 ## Build order
 
 1. Bootable LineageOS 24 base, signed with our keys.

@@ -185,6 +185,9 @@ def main():
     ap.add_argument("--magisk-apk", required=True)
     ap.add_argument("--donor-lib-dir", required=True,
                     help="directory holding batch-1 libraries")
+    ap.add_argument("--bootanimation",
+                    help="Samsung-style portrait bootanimation.zip "
+                         "from scripts/make-bootanimation.py")
     ap.add_argument("--key-dir", required=True,
                     help="outside the repository; private key lives here")
     ap.add_argument("--out-dir", required=True)
@@ -265,6 +268,15 @@ def main():
                    "#!/system/bin/sh\n"
                    "ui_print \"- T110 One UI 9 layer (prototype)\"\n"
                    "set_perm_recursive $MODPATH/system 0 0 0755 0644\n")
+        if args.bootanimation:
+            bootanim = open(args.bootanimation, "rb").read()
+            with zipfile.ZipFile(io.BytesIO(bootanim)) as bz:
+                desc = bz.read("desc.txt").decode().splitlines()[0]
+            assert desc == "600 1024 30", f"bootanimation desc: {desc}"
+            z.writestr("system/media/bootanimation.zip", bootanim)
+            report["bootanimation"] = {
+                "size": len(bootanim), "sha256": sha256(bootanim),
+                "desc": desc, "orientation": "portrait"}
         z.writestr("system/priv-app/OneUIHome/OneUIHome.apk", launcher)
         z.writestr("system/app/MagiskManager/Magisk.apk", magisk_apk)
         for name, data in libs.items():
