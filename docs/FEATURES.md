@@ -98,6 +98,19 @@ It ships in the Magisk module as `system/media/bootanimation.zip`,
 magic-mounted over the LineageOS animation (600x200, 2 fps in the
 base device tree). Untested on hardware like everything else here.
 
+## Samsung One UI 9.0 Settings replaces LineageOS Settings
+
+Decision (2026-12-18): LineageOS Settings is removed and replaced by
+Samsung's One UI 9.0 Settings (`com.android.settings` v17 from the
+S23 donor, pure Java, 118 MB, 39 services, 84 receivers). This is a
+real transplant, not a theme: it needs re-signing with our platform
+key (`android.uid.system`), a priv-app permission allowlist, fake
+Knox / Samsung-account / framework shims, component-disabling of
+background services that break the debloat policy, and resource
+trimming for 8 GB storage. If it refuses to start on the SM-T110,
+T110 Settings plus essential panels remain as the fallback so basic
+settings are never lost. Untested until real hardware boots it.
+
 ## Build order
 
 1. Bootable LineageOS 24 base, signed with our keys.

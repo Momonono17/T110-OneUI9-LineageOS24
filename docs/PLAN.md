@@ -59,6 +59,33 @@ and what transfers to the SM-T110.
   report One UI 9.0.
 - Magisk root built in, mandatory (`FEATURES.md`).
 - Remove LineageOS duplicates to save RAM.
+- **Replace LineageOS Settings with Samsung One UI 9.0 Settings**
+  (decision 2026-12-18). Measured donor facts (S23 `SecSettings.apk`,
+  `com.android.settings` v17, SDK 37): 118,071,352 bytes, pure Java
+  (4 dex, no native libraries), 735 activities, 39 services,
+  84 receivers, 246 requested permissions, `sharedUserId=
+  android.uid.system`, Samsung platform signature. Conditions and
+  risks, written honestly:
+  - Same package name as LineageOS Settings: the Samsung APK replaces
+    it in `priv-app` (magic-mount in the prototype module, product
+    package in the source build); the LineageOS Settings APK is
+    removed, not kept as a duplicate.
+  - `android.uid.system` requires our platform signature: the APK
+    must be re-signed with our platform key at build time (patch
+    script, never committed) and granted its priv-app permissions via
+    an allowlist XML, or it will not install as system.
+  - Framework dependencies are real: thousands of `com.samsung.*`
+    references, Knox classes, Samsung account, SemFloatingFeature.
+    Fake Knox / account / framework shims must land first, and
+    background services and boot receivers that violate the debloat
+    policy (Knox restrictions, SCPM, Samsung account, telephony/SIM,
+    satellite, retail mode) get component-disabled at build time.
+  - Size is a problem on 8 GB storage / 1 GB RAM: 118 MB APK before
+    oat. Resource trimming (densities, locales) is required.
+  - Plan B: if Samsung Settings refuses to start, a minimal settings
+    access must remain (T110 Settings plus essential AOSP panels) so
+    the device is never left without Wi-Fi/display/app settings.
+    Bootloop risk is real until a real SM-T110 tests it.
 
 Take LineageOS 24, extract its `system.img`, and modify it by adding
 the Samsung libraries, SystemUI, the launcher, and everything else
