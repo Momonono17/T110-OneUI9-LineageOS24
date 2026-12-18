@@ -1,0 +1,349 @@
+#!/usr/bin/env python3
+"""Pack a local, untested prototype ZIP from the LineageOS 24 base.
+
+What this does, honestly:
+- Repacks the base boot.img keeping kernel and ramdisk byte-identical
+  (the ramdisk is Magisk-patched; touching it would break root).
+  Only the boot header name field changes.
+- Repacks the base recovery.img with our OTA certificate as the only
+  entry in system/etc/security/otacerts.zip, so this recovery accepts
+  ZIPs signed with our key and rejects the base test-key ZIPs.
+  This is a re-keyed LineageOS Recovery, not a from-source recovery.
+- Builds a Magisk module payload (One UI Home, batch-1 Samsung
+  libraries, Magisk manager, One UI properties). /system is EROFS
+  read-only, so files cannot be copied into it from recovery; the
+  module magic-mounts them over /system at boot instead. Root is
+  mandatory in this ROM, so this mechanism is always available.
+- Assembles the ROM ZIP from the base inner ZIP, flashes boot and
+  the re-keyed recovery, installs the module into /data/adb/modules,
+  replaces META-INF/com/android/otacert with our certificate, and
+  whole-file signs the ZIP (SignApk format) with our key.
+
+Private keys and produced ZIPs stay outside this repository.
+Nothing here is tested on hardware. Do not flash without a backup
+and a tester device.
+"""
+import argparse
+import hashlib
+import io
+import json
+import lzma
+import os
+import struct
+import subprocess
+import sys
+import zipfile
+
+PAGE = 2048
+RECOVERY_PARTITION = 12 * 1024 * 1024
+BATCH1 = {
+    "libsecnativefeature.so":
+        "df71424e05f76df55675ec2b9547c14f19d78ceff42f2375b572a8bae84b7d52",
+    "libexifa.camera.samsung.so":
+        "fb694c872c1a0cca949be658f4255d6f8ef5b78291f235b4d15af7c61360534c",
+    "libsecaudiocoreutils.so":
+        "4e6e4f21806f538debce62021637d4760c6551fdaf624ce432fefb1fed01b31a",
+}
+LAUNCHER_SHA256 = \
+    "a217f0d915002d558a40f858a1841a4feac0e3716b41419be5df04fc3302b6b3"
+MAGISK_SHA256 = \
+    "89cefac0a318afa39fb3880c45c87b036c05bc1ebf02a7a715b7f8d7c26ac6e7"
+
+
+def sha256(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def align(x):
+    return (x + PAGE - 1) // PAGE * PAGE
+
+
+def parse_boot(data):
+    assert data[:8] == b"ANDROID!", "not an Android boot image"
+    ks, ka, rs, ra, ss, sa, tags, page, osv, hv = struct.unpack(
+        "<10I", data[8:48])
+    assert page == PAGE and hv == 0, (page, hv)
+    koff = page
+    roff = koff + align(ks)
+    kernel = data[koff:koff + ks]
+    ramdisk = data[roff:roff + rs]
+    cmdline = data[64:576].split(b"\0")[0]
+    return kernel, ramdisk, cmdline, (ka, ra, sa, tags)
+
+
+def pack_boot(kernel, ramdisk, cmdline, addrs, name=b"t110-oneui9"):
+    ka, ra, sa, tags = addrs
+    hdr = bytearray(PAGE)
+    hdr[:8] = b"ANDROID!"
+    struct.pack_into("<10I", hdr, 8, len(kernel), ka, len(ramdisk), ra,
+                     0, sa, tags, PAGE, 0, 0)
+    hdr[48:48 + len(name)] = name
+    hdr[64:64 + len(cmdline)] = cmdline
+    # id field: SHA-1 of kernel+ramdisk+second with sizes, mkbootimg style
+    h = hashlib.sha1()
+    for part in (kernel, ramdisk, b""):
+        h.update(part)
+        h.update(struct.pack("<I", len(part)))
+    hdr[576:596] = h.digest()
+    out = bytes(hdr)
+    out += kernel + b"\0" * (align(len(kernel)) - len(kernel))
+    out += ramdisk + b"\0" * (align(len(ramdisk)) - len(ramdisk))
+    return out
+
+
+def cpio_entries(raw):
+    entries, off = [], 0
+    while off + 110 <= len(raw):
+        hdr = raw[off:off + 110]
+        assert hdr[:6] == b"070701", hdr[:6]
+        f = [int(hdr[6 + i * 8:14 + i * 8], 16) for i in range(13)]
+        ns, fs = f[11], f[6]
+        name = raw[off + 110:off + 110 + ns - 1].decode()
+        doff = (off + 110 + ns + 3) & ~3
+        entries.append([name, f, raw[doff:doff + fs]])
+        off = (doff + fs + 3) & ~3
+        if name == "TRAILER!!!":
+            break
+    return entries
+
+
+def cpio_build(entries):
+    out = bytearray()
+    for name, f, data in entries:
+        nb = name.encode() + b"\0"
+        f = list(f)
+        f[6] = len(data)
+        f[11] = len(nb)
+        hdr = b"070701" + b"".join(b"%08x" % v for v in f)
+        out += hdr + nb
+        out += b"\0" * ((4 - len(out) % 4) % 4)
+        out += data
+        out += b"\0" * ((4 - len(out) % 4) % 4)
+    out += b"\0" * ((512 - len(out) % 512) % 512)
+    return bytes(out)
+
+
+def ensure_key(keydir):
+    os.makedirs(keydir, exist_ok=True)
+    key = os.path.join(keydir, "releasekey.pem")
+    cert = os.path.join(keydir, "releasekey.x509.pem")
+    if not (os.path.exists(key) and os.path.exists(cert)):
+        subprocess.run(
+            ["openssl", "req", "-x509", "-newkey", "rsa:2048",
+             "-keyout", key, "-out", cert, "-days", "10950", "-nodes",
+             "-subj", "/C=FR/O=T110 OneUI9/CN=T110 OneUI9 releasekey",
+             "-addext", "basicConstraints=critical,CA:false"],
+            check=True, capture_output=True)
+        os.chmod(key, 0o600)
+    der = subprocess.run(["openssl", "x509", "-in", cert, "-outform", "DER"],
+                         check=True, capture_output=True).stdout
+    return key, cert, der
+
+
+def whole_file_sign(zip_path, key, cert):
+    data = open(zip_path, "rb").read()
+    assert data[-22:-18] == b"PK\x05\x06" or b"PK\x05\x06" in data[-22:], \
+        "no EOCD at end (comment must be empty before signing)"
+    eocd = len(data) - 22
+    assert data[eocd:eocd + 4] == b"PK\x05\x06"
+    signed = data[:eocd + 20]
+    sig = subprocess.run(
+        ["openssl", "smime", "-sign", "-binary", "-noattr", "-md", "sha256",
+         "-signer", cert, "-inkey", key, "-outform", "DER"],
+        input=signed, check=True, capture_output=True).stdout
+    comment = b"signed by SignApk\0" + sig
+    footer = struct.pack("<HH", len(sig) + 6, 0xFFFF)[:2] + b"\xff\xff" + \
+        struct.pack("<H", len(comment) + 6)
+    comment += footer
+    out = data[:eocd + 20] + struct.pack("<H", len(comment)) + comment
+    open(zip_path, "wb").write(out)
+    # verify our own signature the way recovery would parse it
+    chk = subprocess.run(
+        ["openssl", "smime", "-verify", "-binary", "-inform", "DER",
+         "-CAfile", cert, "-out", os.devnull],
+        input=sig, capture_output=True)
+    # detached verify needs the content; do it explicitly
+    with open(zip_path + ".signed-region", "wb") as fh:
+        fh.write(signed)
+    with open(zip_path + ".p7s", "wb") as fh:
+        fh.write(sig)
+    chk = subprocess.run(
+        ["openssl", "smime", "-verify", "-binary", "-inform", "DER",
+         "-content", zip_path + ".signed-region", "-CAfile", cert,
+         "-in", zip_path + ".p7s", "-out", os.devnull],
+        capture_output=True)
+    os.unlink(zip_path + ".signed-region")
+    os.unlink(zip_path + ".p7s")
+    assert chk.returncode == 0, chk.stderr.decode()
+    return len(sig)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--base-zip", required=True, help="inner-rom.zip")
+    ap.add_argument("--launcher", required=True)
+    ap.add_argument("--magisk-apk", required=True)
+    ap.add_argument("--donor-lib-dir", required=True,
+                    help="directory holding batch-1 libraries")
+    ap.add_argument("--key-dir", required=True,
+                    help="outside the repository; private key lives here")
+    ap.add_argument("--out-dir", required=True)
+    args = ap.parse_args()
+    os.makedirs(args.out_dir, exist_ok=True)
+    report = {}
+
+    launcher = open(args.launcher, "rb").read()
+    assert sha256(launcher) == LAUNCHER_SHA256, "launcher pin mismatch"
+    magisk_apk = open(args.magisk_apk, "rb").read()
+    assert sha256(magisk_apk) == MAGISK_SHA256, "Magisk pin mismatch"
+    libs = {}
+    for name, pin in BATCH1.items():
+        data = open(os.path.join(args.donor_lib_dir, name), "rb").read()
+        assert sha256(data) == pin, f"{name} pin mismatch"
+        libs[name] = data
+
+    key, cert, cert_der = ensure_key(args.key_dir)
+    report["cert_sha256"] = sha256(cert_der)
+
+    base = zipfile.ZipFile(args.base_zip)
+
+    # --- boot: keep Magisk ramdisk byte-identical ---
+    boot = base.read("boot.img")
+    kernel, ramdisk, cmdline, addrs = parse_boot(boot)
+    entries = cpio_entries(lzma.decompress(ramdisk))
+    names = [e[0] for e in entries]
+    assert ".backup/.magisk" in names and \
+        "overlay.d/sbin/magisk.xz" in names, "base boot is not Magisk-patched"
+    new_boot = pack_boot(kernel, ramdisk, cmdline, addrs)
+    k2, r2, _, _ = parse_boot(new_boot)
+    assert k2 == kernel and r2 == ramdisk
+    report["boot"] = {"size": len(new_boot), "sha256": sha256(new_boot),
+                      "magisk_ramdisk_preserved": True}
+    open(os.path.join(args.out_dir, "boot-t110-oneui9.img"), "wb").write(new_boot)
+
+    # --- recovery: same key, only our cert in otacerts ---
+    rec = base.read("recovery.img")
+    rkernel, rramdisk, rcmd, raddrs = parse_boot(rec)
+    rentries = cpio_entries(lzma.decompress(rramdisk))
+    ota = io.BytesIO()
+    with zipfile.ZipFile(ota, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("releasekey.x509.pem", open(cert, "rb").read())
+    replaced = False
+    for e in rentries:
+        if e[0] == "system/etc/security/otacerts.zip":
+            e[2] = ota.getvalue()
+            replaced = True
+    assert replaced
+    # ARM-Thumb BCJ + LZMA2 preset 9: measured smaller than the base
+    # ramdisk; plain preset 6 overflows the 12 MiB recovery partition.
+    new_rramdisk = lzma.compress(
+        cpio_build(rentries), format=lzma.FORMAT_XZ,
+        check=lzma.CHECK_CRC32,
+        filters=[{"id": lzma.FILTER_ARMTHUMB},
+                 {"id": lzma.FILTER_LZMA2, "preset": 9}])
+    new_rec = pack_boot(rkernel, new_rramdisk, rcmd, raddrs)
+    assert len(new_rec) <= RECOVERY_PARTITION, len(new_rec)
+    report["recovery"] = {"size": len(new_rec), "sha256": sha256(new_rec),
+                          "otacerts": ["releasekey.x509.pem"]}
+    open(os.path.join(args.out_dir, "recovery-t110-oneui9.img"),
+         "wb").write(new_rec)
+
+    # --- Magisk module payload ---
+    module = io.BytesIO()
+    with zipfile.ZipFile(module, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("module.prop",
+                   "id=t110_oneui9\nname=T110 One UI 9 layer\n"
+                   "version=0.1-prototype\nversionCode=1\n"
+                   "author=T110-OneUI9-LineageOS24\n"
+                   "description=One UI Home, batch-1 Samsung libraries, "
+                   "One UI properties. Untested prototype.\n")
+        z.writestr("system.prop",
+                   "ro.build.version.oneui=90000\n"
+                   "ro.build.version.oneui_beta=0\n"
+                   "ro.product.model=SM-T110\n")
+        z.writestr("customize.sh",
+                   "#!/system/bin/sh\n"
+                   "ui_print \"- T110 One UI 9 layer (prototype)\"\n"
+                   "set_perm_recursive $MODPATH/system 0 0 0755 0644\n")
+        z.writestr("system/priv-app/OneUIHome/OneUIHome.apk", launcher)
+        z.writestr("system/app/MagiskManager/Magisk.apk", magisk_apk)
+        for name, data in libs.items():
+            z.writestr(f"system/lib/{name}", data)
+    module_bytes = module.getvalue()
+    open(os.path.join(args.out_dir, "t110-oneui9-module.zip"),
+         "wb").write(module_bytes)
+    report["module"] = {"size": len(module_bytes),
+                        "sha256": sha256(module_bytes)}
+
+    install_sh = """#!/sbin/sh
+# Install the One UI 9 Magisk module into /data and flash our recovery.
+set -x
+mkdir -p /data/adb/modules/t110_oneui9
+cd /data/adb/modules/t110_oneui9 || exit 1
+unzip -o /tmp/t110-oneui9-module.zip || exit 1
+chmod -R 0755 /data/adb/modules/t110_oneui9
+touch /data/adb/modules/t110_oneui9/update
+sync
+exit 0
+"""
+
+    # --- ROM ZIP ---
+    updater = base.read(
+        "META-INF/com/google/android/updater-script").decode()
+    updater = updater.replace(
+        'ui_print("Target: samsung/lineage_goyawifi/goyawifi:17/'
+        'CP2A.260605.016/t110w24r1:userdebug/test-keys");',
+        'ui_print("Target: T110 One UI 9 prototype (untested)");')
+    updater += """
+ui_print("Installing One UI 9 layer (Magisk module)...");
+package_extract_file("t110-oneui9-module.zip", "/tmp/t110-oneui9-module.zip");
+package_extract_file("install-t110.sh", "/tmp/install-t110.sh");
+mount("f2fs", "EMMC", "/dev/block/by-name/USER", "/data");
+run_program("/sbin/sh", "/tmp/install-t110.sh") == 0 ||
+  ui_print("WARNING: One UI 9 layer install failed");
+unmount("/data");
+ui_print("Flashing matching recovery (same signing key)...");
+package_extract_file("recovery.img", "/dev/block/by-name/RECOVERY");
+set_progress(1.000000);
+"""
+    rom_path = os.path.join(args.out_dir, "t110-oneui9-prototype.zip")
+    skip = {"boot.img", "recovery.img",
+            "META-INF/com/google/android/updater-script",
+            "META-INF/com/android/otacert"}
+    with zipfile.ZipFile(rom_path, "w", zipfile.ZIP_STORED) as out:
+        for item in base.infolist():
+            if item.filename in skip:
+                continue
+            with base.open(item.filename) as src, \
+                    out.open(item.filename, "w") as dst:
+                while True:
+                    chunk = src.read(1 << 20)
+                    if not chunk:
+                        break
+                    dst.write(chunk)
+        out.writestr("boot.img", new_boot)
+        out.writestr("recovery.img", new_rec)
+        out.writestr("t110-oneui9-module.zip", module_bytes)
+        out.writestr("install-t110.sh", install_sh)
+        out.writestr("META-INF/com/google/android/updater-script", updater)
+        out.writestr("META-INF/com/android/otacert", cert_der)
+    sig_len = whole_file_sign(rom_path, key, cert)
+    rom = open(rom_path, "rb")
+    h = hashlib.sha256()
+    size = 0
+    while True:
+        chunk = rom.read(1 << 20)
+        if not chunk:
+            break
+        h.update(chunk)
+        size += len(chunk)
+    report["rom_zip"] = {"size": size, "sha256": h.hexdigest(),
+                         "pkcs7_signature_bytes": sig_len,
+                         "whole_file_signed": True}
+    print(json.dumps(report, indent=2))
+    with open(os.path.join(args.out_dir, "prototype-report.json"), "w") as fh:
+        json.dump(report, fh, indent=2)
+
+
+if __name__ == "__main__":
+    main()
