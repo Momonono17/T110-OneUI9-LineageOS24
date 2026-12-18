@@ -101,13 +101,56 @@ routine) as a build-time patch script if emulation proves too slow.
 Full binary translation (QEMU-style) is out: far too heavy for
 1 GB RAM and a dual Cortex-A9.
 
+## Instruction census (measured 2026-12-18)
+
+Batch 1 was disassembled with Capstone (ARM + Thumb-2, mapping
+symbols honored, literal pools skipped as data). Counts are
+static instruction sites, not execution frequency; a small number
+of sites may be misdecoded literal-pool words, noted where seen.
+
+| Library | Instructions decoded | `sdiv` | `udiv` | VFPv4 rounding (`vrint*`) | Half-float `vcvt.f16` |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `libsecnativefeature.so` | 3,688 | 0 | 0 | 0 | 1 |
+| `libexifa.camera.samsung.so` | 17,721 | 0 | 4 (one likely literal pool) | 0 | 6 |
+| `libsecaudiocoreutils.so` | 32 | 0 | 0 | 0 | 0 |
+
+Reading of the census:
+
+- Hardware division is rare: at most 3 real `udiv` sites, all in
+  `libexifa`. Kernel emulation cost is therefore negligible for
+  batch 1; no hot division loop exists in these libraries.
+- No VFPv4 rounding instructions in batch 1. The NEON/VFP code
+  present (`vtbl`, `vst1`, `vcvt.f64`, `vdiv.f64`, ...) is
+  ARMv7-class and runs on Cortex-A9 as-is.
+- Half-float conversion sites (`vcvt.f16.*`, 7 total) need a
+  check against the PXA986 VFP unit: FP16 conversion is an
+  optional extension on ARMv7. If absent, these fault too and
+  join the emulation list; if present, batch 1 needs division
+  emulation only.
+- Despite `Tag_CPU_arch: v8`, batch 1 is therefore close to
+  Cortex-A9-clean. The ARMv8 build attributes overstate the
+  problem for these specific libraries; the census is the
+  evidence that matters, per library.
+
+## Kernel emulation status
+
+Draft `sdiv`/`udiv` undefined-instruction hooks are in
+`kernel/armv8-div-emulation.c` (see `kernel/README.md`),
+modeled on the S3 port approach, written for this project.
+Not yet compiled against the 1Jesper1 `goyawifi-24.0` kernel
+tree and untested on hardware. The public source trees
+(kernel, device, pxa-common, lt02-lineageos build instructions,
+see `docs/BASE.md`) still need to be cloned and a stock build
+reproduced before the patch can be integrated and verified.
+
 ## Next concrete steps
 
-1. Kernel instruction emulation in the 1Jesper1 `goyawifi-24.0`
-   kernel, modeled on the S3 port patch (credit and consult the
-   port authors before reusing their patch).
-2. ARM disassembler census of the batch 1 libraries, to know
-   exactly which instructions emulation must cover.
+1. Clone the 1Jesper1 source trees, read the lt02-lineageos
+   build instructions, reproduce a stock build.
+2. Integrate the division-emulation hooks into the kernel tree,
+   confirm the undef-hook interface and PC-advance convention
+   in that exact tree, and check FP16 conversion support on
+   PXA986.
 3. Integrate batch 1 into a local test build, one library at a
    time, fetched from the donor and verified against the pins
    above. Untested until a real SM-T110 boots it.
