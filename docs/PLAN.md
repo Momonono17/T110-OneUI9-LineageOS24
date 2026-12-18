@@ -27,8 +27,12 @@ No Samsung services, no Knox, no 64-bit apps.
 
 ### Phase 2 — Apps and libraries (Monika's method)
 
-Take LineageOS 24, extract its `system.img`, and put in everything we
-decided on, then repack and sign with our own keys:
+Take LineageOS 24, extract its `system.img`, and modify it by adding
+the Samsung libraries, the launcher, SystemUI, and everything else
+Samsung needs, then repack and sign with our own keys. The kernel is
+modified too, with root integrated and mandatory (see `FEATURES.md`).
+The modification steps themselves are source code and scripts on
+GitHub, so the modified image is reproducible:
 
 - The Samsung apps from the allowlist (`DEBLOAT.md`) that the donor
   audit proves can run in 32-bit, tablet launcher first.
@@ -40,7 +44,7 @@ decided on, then repack and sign with our own keys:
 - `build.prop`: One UI version properties added
   (`ro.build.version.oneui=90000` and friends) so apps and Settings
   report One UI 9.0, plus the One UI identity from Phase 1.
-- Magisk pre-rooted variant + non-rooted variant (`FEATURES.md`).
+- Root integrated in kernel/boot, mandatory (`FEATURES.md`).
 - Remove LineageOS duplicates to save RAM.
 
 Implementation is a proper **source port**, not `system.img` surgery.
