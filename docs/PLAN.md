@@ -40,6 +40,20 @@ Pas de services Samsung, pas de Knox, pas d'applications 64 bits.
 - Notes de version, SHA-256, instructions TWRP / Lineage Recovery.
 - Sauvegarde System + Boot + Data obligatoire avant flash.
 
+## Contrainte de test
+
+Monika n'a pas la tablette sous la main et n'a pas d'adaptateur OTG :
+aucun test sur appareil réel pour le moment. Conséquences :
+
+- Tout build est « non testé » tant qu'un testeur ou la tablette ne
+  valide pas le boot. Ne jamais annoncer une ROM comme fonctionnelle.
+- L'émulateur `samsung-goya/qemu-goyawifi` (machine QEMU `-M goyawifi`)
+  boote CM11, CM12.1, LineageOS 14.1 et TWRP, en rendu logiciel.
+  Il ne boote pas encore LineageOS 24 : utile pour le noyau et les
+  vieilles bases, pas pour valider la voie A.
+- Priorité aux vérifications statiques : ABI des APK, dépendances,
+  tailles de partitions, avant tout flash.
+
 ## Risques connus
 
 - Sources LineageOS 24 `goyawifi` incomplètes publiquement : sans le
