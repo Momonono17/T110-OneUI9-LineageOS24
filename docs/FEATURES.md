@@ -41,10 +41,27 @@ Candidats réalistes sur notre base :
 
 À exclure, incompatible avec le matériel ou la politique debloat :
 
-- Galaxy AI, Bixby, DeX, AOD plein écran, blur natif permanent
+- Galaxy AI, Bixby, AOD plein écran, blur natif permanent
 - Play Integrity Fix / spoof d'attestation (pas de Google par défaut)
 - Dual Messenger Samsung (remplaçable par les profils/clones LOS)
 - Tout ce qui exige un compte Samsung ou un service en arrière-plan
+
+## Mode bureau type DeX (peut-être, demande de Monika)
+
+Le vrai Samsung DeX est hors de portée : c'est une fonction du
+framework et de SystemUI Samsung en 64 bits, pensée pour des
+appareils bien plus puissants, et le SM-T110 n'a pas de sortie vidéo
+externe exploitable.
+
+Alternative réaliste, dans l'esprit DeX :
+
+- Fenêtres libres (freeform / desktop windowing d'Android 17)
+  activables dans T110 Settings, désactivées par défaut.
+- Barre des tâches du lanceur tablette (donneur Tab A11).
+- Limite stricte du nombre de fenêtres simultanées (2-3) pour
+  protéger le 1 Go de RAM.
+- Sur l'écran 1024x600, c'est un confort d'appoint, pas un poste
+  de travail : à présenter comme « mode bureau léger », pas DeX.
 
 ## Ordre de réalisation
 

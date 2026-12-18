@@ -19,7 +19,10 @@ plus les applis qui se lancent au démarrage.
 
 ## À garder (si l'audit S23 les classe greffables)
 
-- One UI Home (lanceur)
+- One UI Home (lanceur) — version **tablette** de préférence :
+  donneur Galaxy Tab A11 Wi-Fi SM-X130 (EUX, `X130XXU5CZK3`,
+  One UI 9.0, applis 64+32 bits), pour la grille paysage et la
+  barre des tâches adaptées au format tablette
 - SystemUI / panneau rapide (ou recréé, voie A)
 - Paramètres
 - Mes fichiers
