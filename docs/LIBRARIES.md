@@ -73,6 +73,34 @@ The first three are tiny and are natural shim targets. The context
 service jar is large and service-shaped; it stays out unless a
 kept app proves it needs it.
 
+## Translating ARMv8 code to ARMv7: what the "shim" really is
+
+Monika's idea: a shim that translates ARMv8 code to ARMv7. Two
+different layers must not be confused:
+
+- **API shims** translate *calls*: fake Knox, Samsung account stubs,
+  framework compatibility. That is our shim layer, in source code.
+- **Instruction translation** is about CPU instructions the Cortex-A9
+  does not have (hardware division `sdiv`/`udiv`, VFPv4, newer NEON).
+  A library shim cannot fix those; the CPU faults before any shim runs.
+
+For instructions, the proven S3/S4-port approach is **kernel
+emulation**: the kernel catches the undefined-instruction fault,
+computes the result in software, and resumes the program. It is a
+translator, just living in the kernel instead of in a library. Cost:
+a fault per emulated instruction, fine for occasional division, bad
+in a hot NEON loop. That is why the disassembler census matters:
+libraries using ARMv8 instructions rarely are fine, libraries built
+on them are not.
+
+Alternatives, in order of preference: recompile from source when
+source exists (our own code, open components); kernel emulation for
+closed Samsung libraries; static binary rewriting of specific
+instructions (e.g. replacing `sdiv` with a call to a software divide
+routine) as a build-time patch script if emulation proves too slow.
+Full binary translation (QEMU-style) is out: far too heavy for
+1 GB RAM and a dual Cortex-A9.
+
 ## Next concrete steps
 
 1. Kernel instruction emulation in the 1Jesper1 `goyawifi-24.0`
