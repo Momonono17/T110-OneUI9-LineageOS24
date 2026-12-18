@@ -1,0 +1,21 @@
+// Fake Knox + Samsung account shims for the SM-T110 One UI 9 port.
+//
+// Integration in a LineageOS/AOSP tree:
+//   1. Copy this shims/ directory to e.g. vendor/t110/shims/ in the
+//      build tree (or add it via a local manifest / roomservice).
+//   2. Add "t110-samsung-shims" to PRODUCT_PACKAGES in the device
+//      makefile (device/samsung/goyawifi).
+//   3. Expose the jar to apps that link against it: either as a
+//      bootclasspath jar (PRODUCT_BOOT_JARS) or as a shared library
+//      with a permission XML in /system/etc/permissions/. Decide per
+//      app from the donor audit; do not put it on the bootclasspath
+//      by default, every boot jar costs RAM on a 1 GB device.
+//
+// The shims answer "not available" only. No Knox, no account, no
+// attestation, no background service. See README.md in this folder.
+java_library {
+    name: "t110-samsung-shims",
+    srcs: ["src/**/*.java"],
+    sdk_version: "current",
+    installable: true,
+}

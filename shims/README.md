@@ -28,3 +28,21 @@ Rules:
   locally at build time and never uploaded.
 - Shims must not fake attestation, payment, or Play Integrity. Samsung
   Pay/Wallet and similar apps are excluded outright.
+
+## Current contents
+
+- `src/com/samsung/android/knox/EnterpriseDeviceManager.java`,
+  `src/com/samsung/android/knox/container/KnoxContainerManager.java`,
+  `src/com/samsung/android/knox/license/KnoxEnterpriseLicenseManager.java`
+  — fake Knox: every query answers "not available".
+- `src/com/samsung/android/account/SamsungAccountManager.java`
+  — permanently signed out, no prompt, no service.
+- `src/com/samsung/shim/ShimUnavailable.java` — shared answers.
+- `Android.bp` — `java_library` named `t110-samsung-shims` for
+  integration in a LineageOS/AOSP tree, with integration notes.
+- Build standalone with `scripts/build-shims.sh` (javac + jar,
+  dex via d8 when available).
+
+The API surface is intentionally minimal and grows only when the
+donor audit or a runtime log proves a kept app needs a specific
+method, always with "not available" semantics.

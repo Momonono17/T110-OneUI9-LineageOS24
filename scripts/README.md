@@ -35,3 +35,22 @@ Rules:
   mismatch. Never fetch "latest".
 - Private signing keys never enter this repository or the scripts.
 - Scripts are written in US English, like the rest of the repository.
+
+Implemented so far:
+
+- `build-kernel.sh` — clone/reuse the 1Jesper1 `goyawifi-24.0`
+  kernel, install the ARMv8 division emulation
+  (`kernel/armv8-div-emulation.c`) behind
+  `CONFIG_T110_ARMV8_EMULATION`, configure with the goyawifi
+  defconfig found in the tree, build `zImage` into `out/`.
+  Toolchain via `CROSS_COMPILE` or a pinned
+  `TOOLCHAIN_URL` + `TOOLCHAIN_SHA256` download. Optional
+  `boot.img` packing only with a real ramdisk and board
+  parameters supplied. `--check` verifies prerequisites.
+- `build-shims.sh` — compile the fake Knox / Samsung account
+  shims in `shims/src/` into `out/t110-samsung-shims.jar`
+  (plus a dex jar when `d8` is available). `--check` verifies
+  prerequisites.
+
+Both scripts fail loudly with a clear message when a prerequisite
+is missing; neither fakes success.
