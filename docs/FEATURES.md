@@ -21,7 +21,14 @@ normal use. There is no non-rooted variant.
   source with the **"Uninstall Magisk / remove root" option removed**,
   matching the mandatory-root policy. The manager source changes are
   published in this repository like everything else we write.
-- Never bundle third-party modules by default: users install their own.
+- Useful modules are preinstalled, lightweight and open source only:
+  - **Adblock** (hosts-based, systemless, toggleable in T110 Settings,
+    no background service, no VPN)
+  - BusyBox for shell tools
+  - Other small utilities only if they pass the debloat rules:
+    no permanent background service, tiny RAM footprint, open source.
+  No Play Integrity / attestation modules (no Google services), no
+  closed-source modules, no "optimizer" snake oil.
 
 ## Custom settings menu ("T110 Settings")
 
