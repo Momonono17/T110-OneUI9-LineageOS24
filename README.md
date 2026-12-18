@@ -40,7 +40,7 @@ different hardware, brick risk.
 - [ ] S23 / Tab A11 donor audit finished (`docs/S23-AUDIT.md`)
 - [ ] One UI overlay: colors, icons, quick panel
 - [ ] Tablet-style launcher and lightweight system apps
-- [ ] Root integrated in kernel/boot, mandatory
+- [ ] Magisk root built in, mandatory
 - [ ] Custom settings menu ("T110 Settings")
 - [ ] First flashable ZIP tested on a real SM-T110
 - [ ] Fixes: VP9, split-screen, eBPF (known base bugs)

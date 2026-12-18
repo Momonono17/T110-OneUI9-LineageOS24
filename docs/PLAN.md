@@ -30,7 +30,7 @@ No Samsung services, no Knox, no 64-bit apps.
 Take LineageOS 24, extract its `system.img`, and modify it by adding
 the Samsung libraries, the launcher, SystemUI, and everything else
 Samsung needs, then repack and sign with our own keys. The kernel is
-modified too, with root integrated and mandatory (see `FEATURES.md`).
+modified too, with Magisk root integrated and mandatory (see `FEATURES.md`).
 The modification steps themselves are source code and scripts on
 GitHub, so the modified image is reproducible:
 
@@ -44,7 +44,7 @@ GitHub, so the modified image is reproducible:
 - `build.prop`: One UI version properties added
   (`ro.build.version.oneui=90000` and friends) so apps and Settings
   report One UI 9.0, plus the One UI identity from Phase 1.
-- Root integrated in kernel/boot, mandatory (`FEATURES.md`).
+- Magisk root built in, mandatory (`FEATURES.md`).
 - Remove LineageOS duplicates to save RAM.
 
 Implementation is a proper **source port**, not `system.img` surgery.

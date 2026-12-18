@@ -9,9 +9,9 @@ options in the spirit of UN1CA and the HyperOS ports.
 Monika's decision: root is integrated and **cannot be removed** in
 normal use. There is no non-rooted variant.
 
-- Root is integrated at the kernel/boot level (KernelSU in the kernel
-  sources, or Magisk-patched boot image), manager app included,
-  Zygisk/module support available.
+- Root is **Magisk**, integrated in the boot image, manager app
+  included, Zygisk/module support available. KernelSU is out: it only
+  supports 64-bit, and the SM-T110 is 32-bit.
 - Consequences to accept and document in the release notes:
   - some apps (banking, DRM) will detect root;
   - no Google services in the ROM, so no Play Integrity to bypass
@@ -73,6 +73,6 @@ Realistic alternative, in the DeX spirit:
 
 1. Bootable LineageOS 24 base, signed with our keys.
 2. Debloat + One UI 9 theme.
-3. Root integrated in kernel/boot, mandatory.
+3. Magisk root built in, mandatory.
 4. T110 Settings, one toggle at a time, statically checked then
    device-tested by a tester.
