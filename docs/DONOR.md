@@ -50,6 +50,45 @@ Pour le SM-T110, deux voies réalistes :
 - Travail comparable aux ports S3/S5 : émulation d'instructions,
   shims RIL/caméra/audio, SELinux permissif au début.
 
+## Et le S23 en `zygote64_32` ? (idée de Monika)
+
+Le Galaxy S23 est bien en One UI 9.0 / Android 17 et annonce les ABI
+`arm64-v8a, armeabi, armeabi-v7a` : il peut faire tourner des applis
+32 bits. Mais `zygote64_32` veut dire : zygote **64 bits primaire**
+(c'est lui qui lance `system_server`), zygote 32 bits **secondaire**
+uniquement pour les applis 32 bits tierces.
+
+Donc dans le firmware S23 :
+
+- `/system/lib` contient les versions 32 bits des bibliothèques
+  nécessaires aux applis 32 bits, **pas** un système 32 bits complet.
+- `init`, `servicemanager`, `surfaceflinger`, `system_server` et leurs
+  bibliothèques natives restent en 64 bits (`lib64`).
+- Les applis Samsung système tournent dans le processus primaire :
+  beaucoup sont `arm64-v8a` uniquement. Certaines existent en variante
+  `arm64-v8a + armeabi-v7a` (ex. One UI Home 18.0.02.7), d'autres non.
+  Ça se vérifie APK par APK, dossier `lib/` à l'appui.
+- Même une appli Samsung 32 bits appelle les APIs du framework Samsung
+  (`com.samsung.*`, permissions signature) absentes de LineageOS :
+  il faudra des shims, appli par appli.
+- Le code 32 bits du S23 est compilé pour ARMv8 (Cortex-A510 et +) :
+  division matérielle, VFPv4, etc. Le Cortex-A9 aura besoin de
+  l'émulation d'instructions déjà utilisée par les ports J4.
+
+### Audit à faire avant de promettre quoi que ce soit
+
+1. Extraire le firmware S23 (SM-S911B, One UI 9) **en local uniquement**
+   — aucun fichier propriétaire Samsung ne va dans ce dépôt.
+2. Inventorier chaque appli Samsung visée (lanceur, SystemUI, Réglages,
+   Galerie, Fichiers...) : ABI présentes, taille, APIs Samsung utilisées.
+3. Classer : utilisable en 32 bits / arm64 uniquement / dépendance Knox.
+4. Tester les candidates une par une sur LineageOS 24 avec shims.
+
+Si le lanceur et SystemUI sont arm64 uniquement dans le firmware S23,
+le « One UI 9 complet » est définitivement impossible sur SM-T110, et
+il ne restera que les voies A et B ci-dessous. Si certaines applis sont
+multi-arch, on pourra en greffer quelques-unes sur la voie A.
+
 ## Décision à prendre
 
 Voie A (moderne, recréée) ou voie B (vrai One UI, mais ancien) ?
