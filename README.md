@@ -51,6 +51,8 @@ different hardware, brick risk.
 - run4r.ses / samsung-goya team — Linux 4.19 kernel port
 - jakaco — LineageOS 14.1 `goyawifi` (HALs, installer)
 - The LineageOS project
+- **UN1CA** — inspiration for the custom settings menu and the extra
+  features; Monika got the idea of adding all these options from them
 
 See `docs/PLAN.md` for the roadmap and `docs/SOURCES.md` for the
 repositories used.
