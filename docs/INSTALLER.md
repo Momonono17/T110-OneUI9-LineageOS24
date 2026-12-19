@@ -14,11 +14,15 @@ fallback if the graphical engine shows nothing.
 
 Classic AROMA structure, exactly:
 
-- `META-INF/com/google/android/update-binary` — AROMA-Next
-  engine, armeabi-v7a static binary, fetched at build time
-  from the official `Miustone/AROMA-Next-Installer` release
-  (V26.12-RC7) and pinned by SHA-256 in the pack script.
-  Never committed to this repository.
+- `META-INF/com/google/android/update-binary` — launcher
+  script fixing the wizard orientation to portrait, then
+  execing the engine below.
+- `META-INF/com/google/android/update-binary-engine` —
+  AROMA-Next engine, armeabi-v7a static binary, fetched at
+  build time from the official
+  `Miustone/AROMA-Next-Installer` release (V26.12-RC7) and
+  pinned by SHA-256 in the pack script. Never committed to
+  this repository.
 - `META-INF/com/google/android/update-binary-installer` — the
   real ROM update-binary (Edify interpreter) from the
   text-installer ZIP. The engine runs it from `install()`
@@ -67,17 +71,37 @@ Power or Home confirms**.
 Fixes applied after that test:
 
 - The choices form is split into one group per screen
-  (mode, data, extras), each fitting the 1024x600 panel
-  without scrolling, so rotated touch or volume keys can
-  still complete it. Choices land in
+  (mode, data, extras), each fitting the panel without
+  scrolling. Choices land in
   `/tmp/aroma/install-mode.prop`, `install-wipe.prop` and
   `install-extra.prop`.
 - Data wipe is now the default selection, matching the
   intended clean install.
-- The welcome screen tells the user, in French and
-  English, to hold Volume+ + Volume- for 3 seconds to
-  rotate until upright, and that volume keys navigate and
-  Power/Home confirms.
+- **Orientation is fixed by default, no button combo.**
+  The wizard stayed in landscape: ANI has no aroma-config
+  key for the initial rotation, the compiled-in default
+  is 0 degrees (native 1024x600 landscape), and only the
+  persisted `.aroma-next.conf` or the Volume+ + Volume-
+  combo changes it, and the compiled-in default lives in
+  BSS so there is no clean byte patch. Instead
+  `update-binary` is now a small launcher script
+  (`installer/aroma-update-binary.sh`): before starting
+  the engine it writes `touch_rot=270` into the first
+  `.aroma-next.conf` candidate the engine loads
+  (`/sdcard/`, then `/data/media/0/`, then `/data/adb/`),
+  preserving other preferences and dropping any stale
+  `touch_rot` line, then extracts and execs the pinned
+  official engine shipped as `update-binary-engine`
+  (official SHA-256 unchanged). The wizard therefore
+  starts upright in logical 600x1024 portrait with the
+  home button at the bottom, display and touch rotated
+  together by the engine, no button combo. If engine
+  extraction fails, the launcher falls back to the text
+  installer. The welcome screen no longer asks for any
+  rotation manipulation.
+  This fixed-orientation build still needs its first
+  real-hardware launch to confirm the portrait direction
+  on the panel.
 
 With the engine as `update-binary` there is still no
 automatic text fallback inside the same ZIP. Rescue is the
@@ -103,8 +127,10 @@ build of it): minui framebuffer UI, no TWRP. goyawifi is a
 4.19 kernel with a Vivante GC1000 and a 1024x600 panel; ANI's
 display engine targets modern DRM/KMS stacks and its tested
 recoveries do not include LineageOS Recovery. It has now run
-on goyawifi: display fine, touch axes rotated against the
-landscape UI (see the real-hardware test above). That is why
+on goyawifi: display fine, but the wizard started in
+native landscape with touch to match, sideways in portrait
+use; the default orientation is now fixed to portrait in
+the pack (see above), pending its first launch test. That is why
 the AROMA ZIPs live in their own
 output directory next to the text variants, never replacing
 them: if the graphical installer shows a black screen, force

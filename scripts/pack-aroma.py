@@ -4,6 +4,9 @@
 Structure (the classic AROMA layout, ANI engine):
 
   META-INF/com/google/android/update-binary
+      Launcher script fixing the wizard orientation to
+      portrait, then execing the engine below.
+  META-INF/com/google/android/update-binary-engine
       AROMA-Next engine, armeabi-v7a static binary, fetched at
       build time from the official release and pinned by
       SHA-256 below. Never committed to the repository.
@@ -30,10 +33,24 @@ untouched as the fallback. Two whole-file signed variants with
 byte-identical signed regions: our key for our re-keyed
 recovery, public AOSP testkey for the base LineageOS Recovery.
 
-Untested on real recovery hardware: the ANI display engine has
-never run on goyawifi (1024x600 Vivante panel, LineageOS
-Recovery minui). A black installer screen is possible; the
-text variant is the rescue. See docs/INSTALLER.md.
+Real-hardware test, 2026-12-19: the wizard renders on
+goyawifi but starts in the panel's native landscape
+(1024x600, rotation 0), sideways when the tablet is held in
+portrait, with touch axes to match. ANI exposes no
+aroma-config key for the initial rotation: the default is
+compiled into the engine (g_touch_rot = 0) and only the
+persisted .aroma-next.conf or the Volume+ + Volume- combo
+changes it, and the compiled-in default lives in BSS, so
+there is no clean byte patch. Instead update-binary is a
+small launcher script (installer/aroma-update-binary.sh):
+it writes touch_rot=270 into the first persisted-conf
+candidate the engine loads, preserving other preferences,
+then extracts and execs the pinned official engine shipped
+as update-binary-engine. The wizard therefore starts
+upright in logical 600x1024 portrait (home button at the
+bottom), display and touch rotated together, no button
+combo. If engine extraction fails, the launcher falls
+back to the text installer. See docs/INSTALLER.md.
 """
 import argparse
 import hashlib
@@ -52,6 +69,12 @@ ANI_TEMPLATE_SHA256 = ("dec8080ec738758422dd5e5f8af1f2d0581f247"
 ANI_RELEASE_URL = ("https://github.com/Miustone/"
                    "AROMA-Next-Installer/releases/download/"
                    + ANI_VERSION + "/")
+
+# goyawifi default orientation: 270 degrees clockwise from
+# the panel's native landscape gives an upright 600x1024
+# portrait wizard (home button at the bottom). The engine
+# rotates display and touch together at this setting.
+DEFAULT_ROTATION_DEG = 270
 
 META = "META-INF/com/google/android/"
 # Resources lifted from the official ANI template ZIP (Apache
@@ -140,7 +163,18 @@ def main():
     report["aroma_binary"] = {
         "size": len(aroma_bin), "sha256": sha256(aroma_bin),
         "abi": "armeabi-v7a static ELF",
-        "source": ANI_RELEASE_URL + "aroma_installer-arm32"}
+        "source": ANI_RELEASE_URL + "aroma_installer-arm32",
+        "orientation": {
+            "default_rotation_deg_clockwise":
+                DEFAULT_ROTATION_DEG,
+            "logical_resolution": "600x1024 portrait",
+            "mechanism": "launcher update-binary writes "
+                         "touch_rot into the first "
+                         ".aroma-next.conf candidate "
+                         "before execing the engine",
+            "reason": "goyawifi wizard must start upright "
+                      "in portrait, display and touch "
+                      "together, no button combo"}}
 
     template = zipfile.ZipFile(args.aroma_template_zip)
     tsize, tdigest = pp.file_sha256(args.aroma_template_zip)
@@ -172,6 +206,12 @@ def main():
                               "note7", "theme.prop"), "rb").read()
     apply_script = open(os.path.join(
         args.installer_dir, "t110-aroma-apply.sh"), "rb").read()
+    launcher = open(os.path.join(
+        args.installer_dir,
+        "aroma-update-binary.sh"), "rb").read()
+    assert launcher.startswith(b"#!/system/bin/sh\n")
+    assert (b"touch_rot=%d" % DEFAULT_ROTATION_DEG) in launcher
+    assert b"update-binary-engine" in launcher
     updater = aroma_updater_script().encode()
 
     rom_path = os.path.join(args.out_dir,
@@ -187,7 +227,8 @@ def main():
                     out.open(item.filename, "w") as dst:
                 shutil.copyfileobj(src, dst, 1 << 20)
         for name, data in (
-                (META + "update-binary", aroma_bin),
+                (META + "update-binary", launcher),
+                (META + "update-binary-engine", aroma_bin),
                 (META + "update-binary-installer", real_installer),
                 (META + "aroma-config", aroma_config),
                 (META + "aroma/themes/note7/theme.prop", theme),
@@ -205,6 +246,7 @@ def main():
     check = zipfile.ZipFile(rom_path)
     names = set(check.namelist())
     required = {META + "update-binary",
+                META + "update-binary-engine",
                 META + "update-binary-installer",
                 META + "updater-script",
                 META + "aroma-config",
@@ -212,8 +254,9 @@ def main():
                 "install/bin/t110-aroma-apply.sh",
                 "system.new.dat.br", "boot.img", "recovery.img"}
     assert required <= names, required - names
-    assert sha256(check.read(META + "update-binary")) == \
-        ANI_BINARY_SHA256
+    assert check.read(META + "update-binary") == launcher
+    assert sha256(check.read(
+        META + "update-binary-engine")) == ANI_BINARY_SHA256
     assert check.read(META + "update-binary-installer") == \
         real_installer
     assert b"/tmp/aroma/install-wipe.prop" in \
