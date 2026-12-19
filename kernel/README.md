@@ -40,8 +40,23 @@ untested on hardware: no SM-T110 is available, so no boot claim.
   plus `pxa986-samsung-goyawifi.dtb`. `System.map` confirms the
   emulation is linked in: `t110_armv8_div_emu_init`,
   `arm_sdiv_hook`, `arm_udiv_hook`.
-- Next: pack a boot.img with this kernel and the Magisk ramdisk,
-  then a real-device boot test before any release claim. Extend
+- Boot image packed 2026-12-19 with `scripts/pack-prototype.py
+  --kernel <zImage> --dtb <dtb>`: the base boot image carries its
+  DTB appended to the zImage (5,094,280-byte zImage + 23,425-byte
+  DTB), while the compiled zImage has none attached, so the pack
+  appends `pxa986-samsung-goyawifi.dtb` (23,657 bytes, SHA-256
+  `666d7fe7289aedbf4153d554079c248955291aba17b1e3f3ef6c2d64a4a617fe`)
+  to reproduce that structure. Resulting boot.img: 6,569,984 bytes,
+  SHA-256
+  `458d9b98f4407fc970fc806b3e2155a0682457087522450a6016b0dba1c4be07`,
+  header name, cmdline and load addresses copied from the base boot
+  image, Magisk ramdisk preserved byte-identical (1,445,932 bytes,
+  SHA-256
+  `13ed0667f94a6166239bf72f2c899b94d4e1342af9bf38772945e2cedf1aa000`).
+  The prototype ZIP was re-packed with this boot image in both
+  signed variants (identical signed region, SHA-256
+  `6e61ec7946eb448504a8ce385323f8337b59d8cf53b7a662e82f08b90ddac8bd`).
+- Next: a real-device boot test before any release claim. Extend
   coverage (VFPv4 `vrint*`, half-float) only as the instruction
   census demands (`docs/LIBRARIES.md`), and profile: every
   emulated instruction costs an undefined-instruction fault.

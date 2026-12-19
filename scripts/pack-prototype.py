@@ -2,9 +2,12 @@
 """Pack a local, untested prototype ZIP from the LineageOS 24 base.
 
 What this does, honestly:
-- Repacks the base boot.img keeping kernel and ramdisk byte-identical
-  (the ramdisk is Magisk-patched; touching it would break root).
-  Only the boot header name field changes.
+- Repacks boot.img with the compiled kernel from --kernel (plus the
+  --dtb appended to the zImage, exactly as in the base boot image)
+  and the base Magisk ramdisk kept byte-identical; touching that
+  ramdisk would break root. Without --kernel it keeps the base
+  kernel too. Header addresses, page size, name and cmdline are
+  copied from the base boot image.
 - Repacks the base recovery.img with our OTA certificate as the only
   entry in system/etc/security/otacerts.zip, so this recovery accepts
   ZIPs signed with our key and rejects the base test-key ZIPs.
@@ -85,8 +88,9 @@ def parse_boot(data):
     roff = koff + align(ks)
     kernel = data[koff:koff + ks]
     ramdisk = data[roff:roff + rs]
+    name = data[48:64].split(b"\0")[0]
     cmdline = data[64:576].split(b"\0")[0]
-    return kernel, ramdisk, cmdline, (ka, ra, sa, tags)
+    return kernel, ramdisk, cmdline, (ka, ra, sa, tags), name
 
 
 def pack_boot(kernel, ramdisk, cmdline, addrs, name=b"t110-oneui9"):
@@ -280,6 +284,12 @@ def main():
     ap.add_argument("--magisk-apk", required=True)
     ap.add_argument("--donor-lib-dir", required=True,
                     help="directory holding batch-1 libraries")
+    ap.add_argument("--kernel",
+                    help="compiled zImage to pack into boot.img; "
+                         "the base Magisk ramdisk is kept as-is")
+    ap.add_argument("--dtb",
+                    help="device tree blob appended to --kernel, "
+                         "as in the base boot image")
     ap.add_argument("--bootanimation",
                     help="Samsung-style portrait bootanimation.zip "
                          "from scripts/make-bootanimation.py")
@@ -305,23 +315,61 @@ def main():
 
     base = zipfile.ZipFile(args.base_zip)
 
-    # --- boot: keep Magisk ramdisk byte-identical ---
+    # --- boot: compiled kernel, Magisk ramdisk byte-identical ---
     boot = base.read("boot.img")
-    kernel, ramdisk, cmdline, addrs = parse_boot(boot)
+    base_kernel, ramdisk, cmdline, addrs, boot_name = parse_boot(boot)
     entries = cpio_entries(lzma.decompress(ramdisk))
     names = [e[0] for e in entries]
     assert ".backup/.magisk" in names and \
         "overlay.d/sbin/magisk.xz" in names, "base boot is not Magisk-patched"
-    new_boot = pack_boot(kernel, ramdisk, cmdline, addrs)
-    k2, r2, _, _ = parse_boot(new_boot)
+    kernel = base_kernel
+    kernel_report = {"source": "base boot image",
+                     "size": len(base_kernel),
+                     "sha256": sha256(base_kernel)}
+    if args.kernel:
+        zimage = open(args.kernel, "rb").read()
+        # zImage header: magic at 0x24, start/end at 0x28. In the
+        # base boot image the kernel field is zImage + appended DTB
+        # (end < field size, DTB magic at the end offset); the
+        # compiled zImage has end == size, so no DTB is attached
+        # yet and --dtb must be appended to match that structure.
+        assert zimage[0x24:0x28] == bytes.fromhex("18286f01"), \
+            "not an ARM zImage"
+        zstart, zend = struct.unpack("<II", zimage[0x28:0x30])
+        assert zstart == 0 and zend == len(zimage), \
+            "zImage already carries appended data; refusing to guess"
+        assert args.dtb, "--kernel needs --dtb (appended, as in base)"
+        dtb = open(args.dtb, "rb").read()
+        assert dtb[:4] == bytes.fromhex("d00dfeed"), "not a DTB"
+        dtb_size = struct.unpack(">I", dtb[4:8])[0]
+        assert dtb_size == len(dtb), (dtb_size, len(dtb))
+        kernel = zimage + dtb
+        kernel_report = {
+            "source": "compiled zImage with appended DTB",
+            "zimage_size": len(zimage), "zimage_sha256": sha256(zimage),
+            "dtb_size": len(dtb), "dtb_sha256": sha256(dtb),
+            "size": len(kernel), "sha256": sha256(kernel)}
+    new_boot = pack_boot(kernel, ramdisk, cmdline, addrs, name=boot_name)
+    k2, r2, cmd2, addrs2, name2 = parse_boot(new_boot)
     assert k2 == kernel and r2 == ramdisk
+    assert cmd2 == cmdline and addrs2 == addrs and name2 == boot_name
     report["boot"] = {"size": len(new_boot), "sha256": sha256(new_boot),
-                      "magisk_ramdisk_preserved": True}
+                      "magisk_ramdisk_preserved": True,
+                      "ramdisk_size": len(ramdisk),
+                      "ramdisk_sha256": sha256(ramdisk),
+                      "kernel": kernel_report,
+                      "header": {"name": boot_name.decode(),
+                                 "cmdline": cmdline.decode(),
+                                 "kernel_addr": hex(addrs[0]),
+                                 "ramdisk_addr": hex(addrs[1]),
+                                 "second_addr": hex(addrs[2]),
+                                 "tags_addr": hex(addrs[3]),
+                                 "page_size": PAGE}}
     open(os.path.join(args.out_dir, "boot-t110-oneui9.img"), "wb").write(new_boot)
 
     # --- recovery: same key, only our cert in otacerts ---
     rec = base.read("recovery.img")
-    rkernel, rramdisk, rcmd, raddrs = parse_boot(rec)
+    rkernel, rramdisk, rcmd, raddrs, _ = parse_boot(rec)
     rentries = cpio_entries(lzma.decompress(rramdisk))
     ota = io.BytesIO()
     with zipfile.ZipFile(ota, "w", zipfile.ZIP_DEFLATED) as z:
