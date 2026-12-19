@@ -396,7 +396,7 @@ def main():
 
     # --- recovery: same key, only our cert in otacerts ---
     rec = base.read("recovery.img")
-    rkernel, rramdisk, rcmd, raddrs, _ = parse_boot(rec)
+    rkernel, rramdisk, rcmd, raddrs, rname = parse_boot(rec)
     rentries = cpio_entries(lzma.decompress(rramdisk))
     ota = io.BytesIO()
     with zipfile.ZipFile(ota, "w", zipfile.ZIP_DEFLATED) as z:
@@ -414,9 +414,13 @@ def main():
         check=lzma.CHECK_CRC32,
         filters=[{"id": lzma.FILTER_ARMTHUMB},
                  {"id": lzma.FILTER_LZMA2, "preset": 9}])
-    new_rec = pack_boot(rkernel, new_rramdisk, rcmd, raddrs)
+    # Preserve the base header name ("goyawifi"); do not let the
+    # pack_boot default rename the recovery image.
+    new_rec = pack_boot(rkernel, new_rramdisk, rcmd, raddrs,
+                        name=rname)
     assert len(new_rec) <= RECOVERY_PARTITION, len(new_rec)
     report["recovery"] = {"size": len(new_rec), "sha256": sha256(new_rec),
+                          "header_name": rname.decode(),
                           "otacerts": ["releasekey.x509.pem"]}
     open(os.path.join(args.out_dir, "recovery-t110-oneui9.img"),
          "wb").write(new_rec)

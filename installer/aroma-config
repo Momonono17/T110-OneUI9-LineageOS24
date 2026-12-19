@@ -33,12 +33,12 @@ selectbox(
 if prop("lang.prop", "selected.0") == "2" then
     loadlang("langs/en.lang");
     setvar("t_welcome", "Welcome");
-    setvar("b_welcome", "<b>T110 One UI 9.0</b> for Galaxy Tab 3 Lite SM-T110.\n\nIntegrated Samsung layer: SystemUI, Settings, SetupWizard, One UI Home, Note 7 wallpapers, Magisk root built in.\n\nFirst boot can take 10-15 minutes. Keep the tablet plugged in.\n\nThe installer is fixed in portrait for this tablet. Volume keys also move up/down, Power or Home confirms.");
+    setvar("b_welcome", "<b>T110 One UI 9.0</b> for Galaxy Tab 3 Lite SM-T110.\n\nIntegrated Samsung layer: SystemUI, Settings, SetupWizard, One UI Home, Note 7 wallpapers, Magisk root built in.\n\nFirst boot can take 10-15 minutes. Keep the tablet plugged in.\n\nThe installer is fixed in portrait (270 degrees) for this tablet. If touch is offset, Volume keys move up/down and Power or Home confirms.");
     setvar("t_choices", "Installation choices");
     setvar("b_choices", "Pick the install mode, the data option and extras.");
     setvar("g_mode", "Install mode");
     setvar("o_full", "Full install (recommended)");
-    setvar("d_full", "System, boot and matching recovery");
+    setvar("d_full", "System and boot; installed recovery kept");
     setvar("o_keep", "Keep current data");
     setvar("d_keep", "Dirty install over the current system");
     setvar("g_wipe", "Data");
@@ -58,19 +58,19 @@ if prop("lang.prop", "selected.0") == "2" then
     setvar("t_review", "Review");
     setvar("b_review", "Ready to install. Press Next to start flashing.");
     setvar("t_install", "Installing T110 One UI 9.0");
-    setvar("b_install", "Flashing system, boot and recovery...");
+    setvar("b_install", "Flashing system and boot; recovery is kept...");
     setvar("f_install", "Installation finished.");
     setvar("t_done", "Done");
-    setvar("b_done", "<b>Installation complete.</b>\n\nReboot from recovery. First boot can take 10-15 minutes, do not force-stop the tablet.");
+    setvar("b_done", "<b>Installation complete.</b>\n\nPower off, then start normally. Never use software reboot to recovery on this tablet; enter recovery only with Volume Up + Home + Power. First boot can take 10-15 minutes.");
 else
     loadlang("langs/fr.lang");
     setvar("t_welcome", "Bienvenue");
-    setvar("b_welcome", "<b>T110 One UI 9.0</b> pour Galaxy Tab 3 Lite SM-T110.\n\nCouche Samsung integree : SystemUI, Parametres, SetupWizard, One UI Home, fonds d'ecran Note 7, root Magisk integre.\n\nPremier boot : 10 a 15 minutes possibles. Laissez la tablette branchee.\n\nL installateur est fixe en portrait pour cette tablette. Les boutons volume montent/descendent aussi, Power ou Home valide.");
+    setvar("b_welcome", "<b>T110 One UI 9.0</b> pour Galaxy Tab 3 Lite SM-T110.\n\nCouche Samsung integree : SystemUI, Parametres, SetupWizard, One UI Home, fonds d'ecran Note 7, root Magisk integre.\n\nPremier boot : 10 a 15 minutes possibles. Laissez la tablette branchee.\n\nL installateur est fixe en portrait (270 degres) pour cette tablette. Si le tactile est decale, les boutons volume montent/descendent et Power ou Home valide.");
     setvar("t_choices", "Choix d'installation");
     setvar("b_choices", "Choisissez le mode, l'option data et les extras.");
     setvar("g_mode", "Mode d'installation");
     setvar("o_full", "Installation complete (recommande)");
-    setvar("d_full", "Systeme, boot et recovery assorti");
+    setvar("d_full", "Systeme et boot ; recovery installe conserve");
     setvar("o_keep", "Garder les donnees actuelles");
     setvar("d_keep", "Installation par-dessus le systeme actuel");
     setvar("g_wipe", "Donnees");
@@ -90,10 +90,10 @@ else
     setvar("t_review", "Recapitulatif");
     setvar("b_review", "Pret a installer. Appuyez sur Suivant pour flasher.");
     setvar("t_install", "Installation de T110 One UI 9.0");
-    setvar("b_install", "Flash du systeme, du boot et du recovery...");
+    setvar("b_install", "Flash du systeme et du boot ; recovery conserve...");
     setvar("f_install", "Installation terminee.");
     setvar("t_done", "Termine");
-    setvar("b_done", "<b>Installation terminee.</b>\n\nRedemarrez depuis le recovery. Premier boot : 10 a 15 minutes possibles, ne forcez pas l'arret.");
+    setvar("b_done", "<b>Installation terminee.</b>\n\nEteignez completement, puis demarrez normalement. N utilisez jamais le redemarrage logiciel vers recovery sur cette tablette ; recovery uniquement avec Volume haut + Home + Power. Premier boot : 10 a 15 minutes possibles.");
 endif;
 
 viewbox(getvar("t_welcome"), getvar("b_welcome"), "@welcome");

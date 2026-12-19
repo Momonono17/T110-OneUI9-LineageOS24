@@ -21,7 +21,9 @@ Structure (the classic AROMA layout, ANI engine):
   META-INF/com/google/android/updater-script
       Edify script: reads the AROMA choices in /tmp/aroma/*.prop,
       applies them (data wipe, Wi-Fi provisioning config) through
-      install/bin/t110-aroma-apply.sh, then flashes as before.
+      install/bin/t110-aroma-apply.sh, then flashes system and
+      boot. With --no-recovery-flash (build 7) it does not write
+      the RECOVERY partition and recovery.img is not shipped.
   META-INF/com/google/android/aroma-config
       Graphical wizard, Galaxy Note 7 style, French/English.
   META-INF/com/google/android/aroma/...
@@ -78,6 +80,43 @@ output fd, stderr and /tmp/aroma-launcher.log, and the
 engine runs as a waited child whose exit status is
 reported. Deliveries are numbered builds; see
 docs/BUILDS.md.
+
+Build 7 audit, after repeated Download-mode loops: the
+installer wrote SYSTEM, then KERNEL (base boot image
+byte-identical), then /data, then RECOVERY last. It never
+wrote PARAM, /misc or a BCB message, and neither the
+wizard nor the Edify script requests a reboot. The
+re-keyed recovery image is structurally sound (base
+kernel and cmdline identical, ramdisk XZ/cpio valid, only
+otacerts.zip changed in the ramdisk), but its boot-image
+header name had been changed from "goyawifi" to the
+packer default, and flashing the running recovery is the
+one write the base OTA does not make. Build 7 therefore
+ships no recovery.img and writes no RECOVERY, PARAM or
+misc partition: the installed recovery is kept as-is.
+ROM builds must not flash a recovery image again; the
+recovery switch is build 6 (TWRP, docs/RECOVERY.md).
+That work also documented the sticky PMIC flag:
+software reboot into recovery sets
+PM822_REBOOT_RECOVERY and S-BOOT can then loop into
+recovery or fall to Download until
+PM822_BOOT_BY_RECOVERY_DONE clears it. Recovery entry
+is therefore hardware keys only (Volume Up + Home +
+Power from powered off), never a software reboot from
+Android, Magisk or an installer.
+Touch: the Zinitix sensor reports portrait 600x1024 while
+the framebuffer is landscape 1024x600. The device tree
+sets primary display orientation 270, so touch_rot=270
+(not 90) is the upright portrait direction. The stock
+ANI engine, however, scales raw touch independently to
+the landscape framebuffer and only then applies its
+rotation transform, which transposes the axes on this
+panel; its persisted config exposes touch_rot only, the
+classic calibrate()/calibrate_matrix() calls are no-ops,
+and the internal swap/flip flags have no setter. Build 7
+keeps 270 and volume-key navigation and documents the
+remaining touch uncertainty instead of inventing a
+calibration the engine does not implement.
 """
 import argparse
 import hashlib
@@ -135,10 +174,30 @@ def check_elf_arm32(data):
     assert machine == 40, f"AROMA binary e_machine={machine}, not ARM"
 
 
-def aroma_updater_script():
-    """Text-installer Edify plus AROMA choice application."""
+def aroma_updater_script(no_recovery_flash=False):
+    """Text-installer Edify plus AROMA choice application.
+
+    With no_recovery_flash, the final RECOVERY write is
+    removed and the installed recovery is kept. No PARAM,
+    /misc or BCB write exists in either variant.
+    """
     pi = load_module("pack_integrated", "pack-integrated.py")
     script = pi.UPDATER
+    if no_recovery_flash:
+        recovery_step = (
+            'ui_print("  [5/5] Matching recovery '
+            '(same signing key)...");\n'
+            'package_extract_file("recovery.img", '
+            '"/dev/block/by-name/RECOVERY");\n'
+            'show_progress(0.050000, 10);')
+        assert recovery_step in script
+        script = script.replace(
+            recovery_step,
+            'ui_print("  [5/5] Keeping installed recovery '
+            '(not flashed)...");\n'
+            'show_progress(0.050000, 10);')
+        assert '"/dev/block/by-name/RECOVERY"' not in script
+        assert '"recovery.img"' not in script
     banner = 'ui_print("  [1/5] Checking device... goyawifi OK");'
     assert banner in script
     script = script.replace(
@@ -181,6 +240,10 @@ def main():
     ap.add_argument("--build-number", type=int, required=True,
                     help="delivery build number, used in the "
                          "output file names (see docs/BUILDS.md)")
+    ap.add_argument("--no-recovery-flash", action="store_true",
+                    help="ship no recovery.img and do not write "
+                         "the RECOVERY partition; keep the "
+                         "installed recovery (build 7)")
     ap.add_argument("--key-dir", required=True)
     ap.add_argument("--out-dir", required=True)
     args = ap.parse_args()
@@ -188,7 +251,21 @@ def main():
     pp = load_module("pack_prototype", "pack-prototype.py")
     report = {"build": args.build_number,
               "installer": "aroma-next", "ani_version": ANI_VERSION,
-              "kernel": "base", "module": None}
+              "kernel": "base", "module": None,
+              "recovery_flash": not args.no_recovery_flash,
+              "partition_writes": [
+                  "SYSTEM (block_image_update)",
+                  "KERNEL (base boot.img byte-identical)",
+                  "USER /data (choices, wallpapers, root scripts)"]
+              + ([] if args.no_recovery_flash else
+                 ["RECOVERY (re-keyed recovery.img)"]),
+              "param_misc_bcb_writes": [],
+              "recovery_entry": "hardware keys only "
+                                "(Volume Up + Home + Power); "
+                                "software reboot to recovery "
+                                "sets the sticky PMIC flag "
+                                "and can loop recovery/"
+                                "Download (docs/RECOVERY.md)"}
 
     aroma_bin = open(args.aroma_binary, "rb").read()
     assert sha256(aroma_bin) == ANI_BINARY_SHA256, \
@@ -208,7 +285,31 @@ def main():
                          "before execing the engine",
             "reason": "goyawifi wizard must start upright "
                       "in portrait, display and touch "
-                      "together, no button combo"}}
+                      "together, no button combo",
+            "touch_audit": {
+                "sensor": "Zinitix portrait 600x1024 "
+                          "(touchscreen-size-x/y in DTS)",
+                "framebuffer": "landscape 1024x600",
+                "device_orientation": "primary display "
+                                      "orientation 270, "
+                                      "hwrotation 270, "
+                                      "minui ROTATION_LEFT",
+                "chosen_touch_rot": DEFAULT_ROTATION_DEG,
+                "rejected_touch_rot": 90,
+                "persisted_config_keys": ["touch_rot"],
+                "calibrate_calls": "no-op in ANI engine",
+                "swap_flip_flags": "internal only, no "
+                                   "setter or config key",
+                "uncertainty": "stock ANI scales raw "
+                               "portrait touch to the "
+                               "landscape framebuffer "
+                               "before rotating, which "
+                               "transposes axes on this "
+                               "panel; volume keys remain "
+                               "the reliable navigation "
+                               "until a patched engine or "
+                               "hardware coordinate test "
+                               "proves otherwise"}}}
 
     template = zipfile.ZipFile(args.aroma_template_zip)
     tsize, tdigest = pp.file_sha256(args.aroma_template_zip)
@@ -260,13 +361,16 @@ def main():
         "abi": "armeabi-v7a static ELF, no libc",
         "source": "installer/aroma-launcher.c via "
                   "scripts/build-aroma-launcher.sh"}
-    updater = aroma_updater_script().encode()
+    updater = aroma_updater_script(
+        no_recovery_flash=args.no_recovery_flash).encode()
 
     rom_path = os.path.join(
         args.out_dir,
         f"t110-oneui9-build{args.build_number}-aroma.zip")
     skip = {META + "update-binary", META + "updater-script",
             "META-INF/com/android/otacert"}
+    if args.no_recovery_flash:
+        skip.add("recovery.img")
     exec_attr = (0o100755 & 0xFFFF) << 16
     with zipfile.ZipFile(rom_path, "w", zipfile.ZIP_STORED) as out:
         for item in base.infolist():
@@ -301,8 +405,12 @@ def main():
                 META + "aroma-config",
                 META + "aroma/themes/note7/theme.prop",
                 "install/bin/t110-aroma-apply.sh",
-                "system.new.dat.br", "boot.img", "recovery.img"}
+                "system.new.dat.br", "boot.img"}
+    if not args.no_recovery_flash:
+        required.add("recovery.img")
     assert required <= names, required - names
+    if args.no_recovery_flash:
+        assert "recovery.img" not in names
     assert check.read(META + "update-binary") == launcher
     assert sha256(check.read(
         META + "update-binary-engine")) == ANI_BINARY_SHA256
@@ -312,6 +420,22 @@ def main():
         check.read(META + "updater-script")
     assert b"t110-aroma-apply.sh" in \
         check.read(META + "updater-script")
+    updater_check = check.read(META + "updater-script")
+    for forbidden in (b"/dev/block/by-name/PARAM",
+                      b"/misc", b"BCB", b"valid_boot"):
+        assert forbidden not in updater_check, forbidden
+    if args.no_recovery_flash:
+        assert b"/dev/block/by-name/RECOVERY" not in \
+            updater_check
+        assert b'"recovery.img"' not in updater_check
+        assert b"Keeping installed recovery" in updater_check
+    boot_data = check.read("boot.img")
+    report["boot"] = {
+        "size": len(boot_data), "sha256": sha256(boot_data),
+        "source": "base boot image byte-identical"}
+    assert report["boot"]["sha256"] == (
+        "7e912d574e346d349e0d5ab163547fd57234624218ca108"
+        "ac200334b829045b2")
     report["structure"] = sorted(
         n for n in names if n.startswith("META-INF/"))
 

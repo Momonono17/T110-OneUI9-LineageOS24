@@ -35,7 +35,11 @@ Classic AROMA structure, exactly:
   reading the choices in `/tmp/aroma/*.prop`, applying them
   through `install/bin/t110-aroma-apply.sh` (data wipe keeping
   internal storage, Wi-Fi provisioning config), then flashing
-  system, boot and recovery as the text installer does.
+  system and boot. Build 7 ships no `recovery.img` and does
+  not write RECOVERY, PARAM, /misc or BCB; the installed
+  recovery is kept. ROM builds must not flash a recovery
+  image again (recovery switch is build 6 TWRP,
+  `docs/RECOVERY.md`).
 - `META-INF/com/google/android/aroma-config` — the wizard
   (`installer/aroma-config` in this repository): language
   French/English, welcome, install mode, data wipe choice,
@@ -164,6 +168,92 @@ Fixes applied after that test:
 
 Rescue remains the text variant ZIP, kept unchanged, plus
 the volume-key navigation above.
+
+## Build 7: Download-loop audit, no recovery flash, touch
+
+Repeated Download-mode loops after new ZIPs forced a full
+audit of what the installer writes, in order:
+
+1. `install/` extracted to `/tmp/install` (RAM only);
+   backuptool backup reads SYSTEM.
+2. `block_image_update` writes SYSTEM.
+3. Backuptool restore may write addon files back to SYSTEM.
+4. `boot.img` written to KERNEL. In the fixed builds this
+   is the base boot image byte-identical, SHA-256
+   `7e912d574e346d349e0d5ab163547fd57234624218ca108ac200334b829045b2`.
+5. USER (`/data`) mounted: optional AROMA data wipe keeping
+   `/data/media`, Wi-Fi provisioning config mode 0600,
+   Note 7 wallpapers, mandatory-root scripts.
+6. Previously, last of all: `recovery.img` written to
+   RECOVERY. The base LineageOS OTA does not do this.
+7. No final reboot is requested by the wizard or the Edify
+   script. No PARAM, /misc or BCB write exists anywhere in
+   the installer; this tablet has no /misc partition, which
+   is why recovery logs "failed to find /misc partition"
+   for BCB/update-in-progress messages.
+
+The re-keyed recovery image itself is structurally sound:
+Android boot image v0, page 2048, kernel byte-identical to
+the base recovery kernel, cmdline identical, ramdisk XZ
+stream and cpio valid, and the only ramdisk content change
+is `system/etc/security/otacerts.zip`. Two gratuitous
+differences were found: the header name had been changed
+from `goyawifi` to the packer default `t110-oneui9`, and
+the image was smaller than base because the ramdisk was
+recompressed. The packers now preserve the base header
+name. Recovery did boot again after those flashes, so the
+image is not proven invalid; but flashing the running
+recovery at the end of every ROM install is still the one
+write the base OTA never makes, and it is removed.
+
+The stronger suspect is the sticky PMIC flag documented
+in `docs/RECOVERY.md`: software reboot into recovery sets
+`PM822_REBOOT_RECOVERY`, S-BOOT treats it as sticky, and
+the tablet can then boot only into recovery or fall to
+Download until `PM822_BOOT_BY_RECOVERY_DONE` clears it.
+Hardware-key entry is not affected. Rules from build 7 on:
+
+- ROM builds ship no recovery image and never write
+  RECOVERY, PARAM, /misc or BCB.
+- Recovery entry is hardware keys only: Volume Up + Home
+  + Power from a powered-off state.
+- Never use software "reboot to recovery" from Android,
+  Magisk or an installer on this tablet.
+- Exit from Download: unplug USB, hold Power + Volume Down
+  until the screen goes black, release Volume Down, then
+  immediately Volume Up + Home + Power for recovery. If a
+  warning screen offers "Volume down: Cancel", press
+  Volume Down to cancel, power off, then use the hardware
+  recovery combo.
+
+Touch audit for build 7: the Zinitix sensor reports
+portrait coordinates, `touchscreen-size-x = 600`,
+`touchscreen-size-y = 1024`, with no swap/invert property
+in the device tree, while the framebuffer is landscape
+1024x600. The device configuration sets
+`ro.surface_flinger.primary_display_orientation=ORIENTATION_270`,
+`ro.sf.hwrotation=270` and
+`ro.minui.default_rotation=ROTATION_LEFT`; TWRP likewise
+uses `TW_ROTATION := 270`. Therefore `touch_rot=270` is
+the upright portrait direction and 90 would be upside-down
+portrait, so build 7 keeps 270. The remaining problem is
+inside the stock ANI engine: it scales raw touch
+independently to the landscape framebuffer dimensions and
+only then applies the rotation transform, which transposes
+the axes for a portrait sensor on a landscape framebuffer.
+Its persisted `.aroma-next.conf` exposes `touch_rot` only;
+there is no persisted swap/flip key, the classic
+`calibrate()` and `calibrate_matrix()` aroma-config calls
+are no-ops in this engine, and the internal
+`touch_swap_xy`/`touch_flip_x`/`touch_flip_y` flags have no
+setter. Build 7 therefore does not claim touch is proven
+fixed: display orientation is correct at 270, touch may
+still be transposed under the stock engine, and volume
+keys plus Power/Home remain the reliable navigation until
+a patched engine or a hardware coordinate test proves the
+mapping. Under TWRP, TWRP's own UI touch is handled by
+TWRP at rotation 270; the AROMA engine still reads evdev
+itself once launched.
 
 ## What exists
 
