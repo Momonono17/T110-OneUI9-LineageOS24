@@ -1,0 +1,39 @@
+# Galaxy Note 7 style: deep blue-grey panels, iris blue accent,
+# thin light text. Plain colours only, no artwork.
+color.winbg           = #0B1D33
+color.winbg_g         = #10283F
+color.winfg           = #EAF2FA
+color.winfg_gray      = #9DB4C8
+color.dialogbg        = #12293F
+color.dialogbg_g      = #12293F
+color.dialogfg        = #EAF2FA
+color.textbg          = #0B1D33
+color.textfg          = #EAF2FA
+color.textfg_gray     = #9DB4C8
+color.controlbg       = #1A3550
+color.controlbg_g     = #1A3550
+color.controlfg       = #EAF2FA
+color.selectbg        = #4A6FA5
+color.selectbg_g      = #35567F
+color.selectfg        = #FFFFFF
+color.titlebg         = #0B1D33
+color.titlebg_g       = #10283F
+color.titlefg         = #F2F7FC
+color.dlgtitlebg      = #12293F
+color.dlgtitlebg_g    = #12293F
+color.dlgtitlefg      = #FFFFFF
+color.scrollbar       = #7FB2E5
+color.navbg           = #0B1D33
+color.navbg_g         = #0B1D33
+color.border          = #2A4A68
+color.border_g        = #2A4A68
+color.progressglow    = #7FB2E5
+
+config.roundsize             = 8
+config.button_roundsize      = 8
+config.window_roundsize      = 0
+config.transition_frame      = 5
+
+info.themename        = note7
+info.description      = Galaxy Note 7 style deep blue and iris accent
+info.author           = T110 One UI 9.0 project

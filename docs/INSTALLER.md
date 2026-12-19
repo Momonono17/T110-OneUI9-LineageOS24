@@ -1,8 +1,61 @@
-# Graphical installer (AROMA) evaluation
+# Graphical installer (AROMA)
 
 Request: a touch graphical installer in recovery, AROMA style,
 asking for Wi-Fi SSID and password during installation so the
 first boot and the early ADB-over-Wi-Fi debug come up online.
+
+## Built: AROMA variant, text variant kept as rescue
+
+The AROMA variant is now built by `scripts/pack-aroma.py` on
+top of the integrated-system text-installer ZIP (base kernel,
+verbose boot log, no Magisk module). Only the installer
+front-end changes; the text variants stay untouched as the
+fallback if the graphical engine shows nothing.
+
+Classic AROMA structure, exactly:
+
+- `META-INF/com/google/android/update-binary` — AROMA-Next
+  engine, armeabi-v7a static binary, fetched at build time
+  from the official `Miustone/AROMA-Next-Installer` release
+  (V26.12-RC7) and pinned by SHA-256 in the pack script.
+  Never committed to this repository.
+- `META-INF/com/google/android/update-binary-installer` — the
+  real ROM update-binary (Edify interpreter) from the
+  text-installer ZIP. The engine runs it from `install()`
+  with the same arguments recovery passed in, so adb sideload
+  and SD-card installs both keep working.
+- `META-INF/com/google/android/updater-script` — Edify script
+  reading the choices in `/tmp/aroma/*.prop`, applying them
+  through `install/bin/t110-aroma-apply.sh` (data wipe keeping
+  internal storage, Wi-Fi provisioning config), then flashing
+  system, boot and recovery as the text installer does.
+- `META-INF/com/google/android/aroma-config` — the wizard
+  (`installer/aroma-config` in this repository): language
+  French/English, welcome, install mode, data wipe choice,
+  Wi-Fi SSID and password input, wipe confirmation, review
+  (SSID only, never the password), install progress, done.
+  Validated with the official ANI config linter.
+- `META-INF/com/google/android/aroma/...` — Note 7 theme
+  (`installer/themes/note7/theme.prop`, plain colours, no
+  artwork), Roboto font and fr/en language files from the
+  official ANI template ZIP, pinned by SHA-256, Apache 2.0.
+
+Two whole-file signed variants with byte-identical signed
+regions, as before: our key for our re-keyed recovery, public
+AOSP testkey for the base LineageOS Recovery (no authenticity
+guarantee). LineageOS Recovery verifies the whole-file
+signature before executing `update-binary`, whichever engine
+that is.
+
+Honest status: **untested on real recovery hardware.** The ANI
+display engine targets modern DRM/KMS stacks and TWRP-family
+recoveries; it has never run on goyawifi (1024x600 Vivante
+panel, 4.19 kernel, LineageOS Recovery minui). A black
+installer screen or a touch failure is possible, and with the
+engine as `update-binary` there is no automatic text fallback
+inside the same ZIP. Rescue is the text variant ZIP, kept
+unchanged. First AROMA test should happen with the text ZIP
+already on the SD card.
 
 ## What exists
 
@@ -16,20 +69,21 @@ first boot and the early ADB-over-Wi-Fi debug come up online.
   (`inputbox()`), aimed at TWRP / OrangeFox / PitchBlack /
   AERA recoveries with a DRM/KMS display engine.
 
-## Blocker on this device, honestly
+## Risk on this device, honestly
 
 Our recoveries are LineageOS Recovery (base, and our re-keyed
 build of it): minui framebuffer UI, no TWRP. goyawifi is a
 4.19 kernel with a Vivante GC1000 and a 1024x600 panel; ANI's
 display engine targets modern DRM/KMS stacks and its tested
 recoveries do not include LineageOS Recovery. Nobody has run
-ANI on goyawifi. Replacing `update-binary` with an unproven
-graphical binary risks an installer that shows nothing and
-cannot fall back, on the only tablet available, with no PC.
-That trade is refused for now: the text installer stays, with
-its One UI banner and [1/5]-[5/5] progress, until a spare
-device or a TWRP build for goyawifi exists to validate ANI
-on this panel and touch controller.
+ANI on goyawifi. That is why the AROMA ZIPs live in their own
+output directory next to the text variants, never replacing
+them: if the graphical installer shows a black screen, force
+stop, return to recovery and flash the text variant instead.
+The data-wipe choice in the wizard is a factory-reset style
+wipe of /data keeping /data/media, applied by
+`t110-aroma-apply.sh` while /data is mounted; it is not a
+recovery format and is equally untested on hardware.
 
 ## Wi-Fi provisioning flow, ready either way
 
@@ -52,8 +106,10 @@ one file, and the ROM does the rest:
    `adb connect <ip>:5555` to `/sdcard/t110-adb-wifi.txt` and
    the boot log.
 
-Until the graphical front-end is validated, Wi-Fi is joined
-the normal way in SetupWizard or Settings, and the ADB debug
+The wizard now asks SSID and password with `inputbox()` and
+the apply script writes the config as above. Until that path
+is validated on hardware, Wi-Fi can still be joined the
+normal way in SetupWizard or Settings, and the ADB debug
 address appears as soon as Wi-Fi has an IP.
 
 ## Design direction: Galaxy Note 7 style

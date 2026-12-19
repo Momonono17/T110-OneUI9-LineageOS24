@@ -1,0 +1,169 @@
+###
+# T110 One UI 9.0 graphical installer (AROMA-Next engine).
+# Galaxy Note 7 style: plain colours and text only, no image
+# artwork. Choices land in /tmp/aroma/*.prop and are applied by
+# updater-script through install/bin/t110-aroma-apply.sh.
+# The Wi-Fi password is only ever in wifi.prop in /tmp and in
+# /data/adb/t110-wifi.conf (mode 0600) until first boot deletes
+# it. It is never printed here: the review screen shows the
+# SSID only.
+###
+
+ini_set("rom_name",    "T110 One UI 9.0");
+ini_set("rom_version", "prototype");
+ini_set("rom_author",  "T110 One UI 9.0 project");
+ini_set("rom_device",  "SM-T110 goyawifi");
+ini_set("rom_date",    "2026");
+
+fontresload("0", "ttf/Roboto-Regular.ttf;", "12");
+fontresload("1", "ttf/Roboto-Regular.ttf;", "14");
+theme("note7");
+ini_set("transition", "fade");
+
+#-- Language / Langue
+selectbox(
+    "Language / Langue",
+    "Choose the installer language / Choisissez la langue :",
+    "@personalize",
+    "lang.prop",
+    "Francais", "Installer en francais", 1,
+    "English",  "Install in English",    0
+);
+
+if prop("lang.prop", "selected.0") == "2" then
+    loadlang("langs/en.lang");
+    setvar("t_welcome", "Welcome");
+    setvar("b_welcome", "<b>T110 One UI 9.0</b> for Galaxy Tab 3 Lite SM-T110.\n\nIntegrated Samsung layer: SystemUI, Settings, SetupWizard, One UI Home, Note 7 wallpapers, Magisk root built in.\n\nFirst boot can take 10-15 minutes. Keep the tablet plugged in.");
+    setvar("t_choices", "Installation choices");
+    setvar("b_choices", "Pick the install mode, the data option and extras.");
+    setvar("g_mode", "Install mode");
+    setvar("o_full", "Full install (recommended)");
+    setvar("d_full", "System, boot and matching recovery");
+    setvar("o_keep", "Keep current data");
+    setvar("d_keep", "Dirty install over the current system");
+    setvar("g_wipe", "Data");
+    setvar("o_wipe", "Wipe data (internal storage kept)");
+    setvar("d_wipe", "Apps and settings erased, Pictures kept");
+    setvar("o_nowipe", "Keep data");
+    setvar("d_nowipe", "Nothing erased");
+    setvar("g_extra", "Extras");
+    setvar("o_wifi", "Configure Wi-Fi now");
+    setvar("d_wifi", "SSID and password for first boot and Wi-Fi debug");
+    setvar("t_ssid", "Wi-Fi network name (SSID)");
+    setvar("b_ssid", "Type the exact SSID. Leave empty to skip Wi-Fi setup.");
+    setvar("t_psk", "Wi-Fi password");
+    setvar("b_psk", "Type the password. It stays on this tablet only, mode 0600, deleted at first boot. Leave empty for an open network.");
+    setvar("t_wipeconfirm", "Confirm data wipe");
+    setvar("b_wipeconfirm", "Apps and settings will be erased. Internal storage (Pictures, downloads) is kept. Continue?");
+    setvar("t_review", "Review");
+    setvar("b_review", "Ready to install. Press Next to start flashing.");
+    setvar("t_install", "Installing T110 One UI 9.0");
+    setvar("b_install", "Flashing system, boot and recovery...");
+    setvar("f_install", "Installation finished.");
+    setvar("t_done", "Done");
+    setvar("b_done", "<b>Installation complete.</b>\n\nReboot from recovery. First boot can take 10-15 minutes, do not force-stop the tablet.");
+else
+    loadlang("langs/fr.lang");
+    setvar("t_welcome", "Bienvenue");
+    setvar("b_welcome", "<b>T110 One UI 9.0</b> pour Galaxy Tab 3 Lite SM-T110.\n\nCouche Samsung integree : SystemUI, Parametres, SetupWizard, One UI Home, fonds d'ecran Note 7, root Magisk integre.\n\nPremier boot : 10 a 15 minutes possibles. Laissez la tablette branchee.");
+    setvar("t_choices", "Choix d'installation");
+    setvar("b_choices", "Choisissez le mode, l'option data et les extras.");
+    setvar("g_mode", "Mode d'installation");
+    setvar("o_full", "Installation complete (recommande)");
+    setvar("d_full", "Systeme, boot et recovery assorti");
+    setvar("o_keep", "Garder les donnees actuelles");
+    setvar("d_keep", "Installation par-dessus le systeme actuel");
+    setvar("g_wipe", "Donnees");
+    setvar("o_wipe", "Effacer les donnees (stockage interne garde)");
+    setvar("d_wipe", "Applis et reglages effaces, Pictures garde");
+    setvar("o_nowipe", "Garder les donnees");
+    setvar("d_nowipe", "Rien n'est efface");
+    setvar("g_extra", "Extras");
+    setvar("o_wifi", "Configurer le Wi-Fi maintenant");
+    setvar("d_wifi", "SSID et mot de passe pour le premier boot et le debug Wi-Fi");
+    setvar("t_ssid", "Nom du reseau Wi-Fi (SSID)");
+    setvar("b_ssid", "Tapez le SSID exact. Laissez vide pour passer le Wi-Fi.");
+    setvar("t_psk", "Mot de passe Wi-Fi");
+    setvar("b_psk", "Tapez le mot de passe. Il reste sur cette tablette, mode 0600, supprime au premier boot. Laissez vide pour un reseau ouvert.");
+    setvar("t_wipeconfirm", "Confirmer l'effacement");
+    setvar("b_wipeconfirm", "Applis et reglages seront effaces. Le stockage interne (Pictures, telechargements) est garde. Continuer ?");
+    setvar("t_review", "Recapitulatif");
+    setvar("b_review", "Pret a installer. Appuyez sur Suivant pour flasher.");
+    setvar("t_install", "Installation de T110 One UI 9.0");
+    setvar("b_install", "Flash du systeme, du boot et du recovery...");
+    setvar("f_install", "Installation terminee.");
+    setvar("t_done", "Termine");
+    setvar("b_done", "<b>Installation terminee.</b>\n\nRedemarrez depuis le recovery. Premier boot : 10 a 15 minutes possibles, ne forcez pas l'arret.");
+endif;
+
+viewbox(getvar("t_welcome"), getvar("b_welcome"), "@welcome");
+
+form(
+    getvar("t_choices"),
+    getvar("b_choices"),
+    "@customize",
+    "install.prop",
+    "mode",   getvar("g_mode"),  "", "group",
+      "full", getvar("o_full"),  getvar("d_full"),  "select.selected",
+      "keep", getvar("o_keep"),  getvar("d_keep"),  "select",
+    "wipe",   getvar("g_wipe"),  "", "group",
+      "wipe", getvar("o_wipe"),  getvar("d_wipe"),  "select",
+      "keep", getvar("o_nowipe"), getvar("d_nowipe"), "select.selected",
+    "extras", getvar("g_extra"), "", "group",
+      "wifi", getvar("o_wifi"),  getvar("d_wifi"),  "check.checked"
+);
+
+if prop("install.prop", "wifi") == "1" then
+    inputbox(
+        getvar("t_ssid"),
+        getvar("b_ssid"),
+        "@personalize",
+        "wifi.prop",
+        "ssid",
+        "",
+        "32"
+    );
+    if prop("wifi.prop", "ssid") != "" then
+        inputbox(
+            getvar("t_psk"),
+            getvar("b_psk"),
+            "@personalize",
+            "wifi.prop",
+            "psk",
+            "",
+            "63"
+        );
+    endif;
+endif;
+
+if prop("install.prop", "wipe") == "wipe" then
+    if confirm(
+        getvar("t_wipeconfirm"),
+        getvar("b_wipeconfirm"),
+        "@alert",
+        "OK",
+        "Back / Retour"
+    ) != "yes" then
+        exit("");
+    endif;
+endif;
+
+# Review without the password: SSID only.
+viewbox(
+    getvar("t_review"),
+    getvar("b_review") + "\n\n" +
+    "Mode: " + prop("install.prop", "mode") + "\n" +
+    "Data: " + prop("install.prop", "wipe") + "\n" +
+    "Wi-Fi SSID: " + prop("wifi.prop", "ssid"),
+    "@confirm"
+);
+
+install(
+    getvar("t_install"),
+    getvar("b_install"),
+    "@install",
+    getvar("f_install")
+);
+
+ini_set("text_next", "Finish / Terminer");
+viewbox(getvar("t_done"), getvar("b_done"), "@info");
