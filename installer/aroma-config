@@ -33,7 +33,7 @@ selectbox(
 if prop("lang.prop", "selected.0") == "2" then
     loadlang("langs/en.lang");
     setvar("t_welcome", "Welcome");
-    setvar("b_welcome", "<b>T110 One UI 9.0</b> for Galaxy Tab 3 Lite SM-T110.\n\nIntegrated Samsung layer: SystemUI, Settings, SetupWizard, One UI Home, Note 7 wallpapers, Magisk root built in.\n\nFirst boot can take 10-15 minutes. Keep the tablet plugged in.");
+    setvar("b_welcome", "<b>T110 One UI 9.0</b> for Galaxy Tab 3 Lite SM-T110.\n\nIntegrated Samsung layer: SystemUI, Settings, SetupWizard, One UI Home, Note 7 wallpapers, Magisk root built in.\n\nFirst boot can take 10-15 minutes. Keep the tablet plugged in.\n\nTouch rotated or hard to scroll? Hold Volume+ and Volume- together for 3 seconds to rotate the screen, repeat until upright. Volume keys move up/down, Power or Home confirms.");
     setvar("t_choices", "Installation choices");
     setvar("b_choices", "Pick the install mode, the data option and extras.");
     setvar("g_mode", "Install mode");
@@ -65,7 +65,7 @@ if prop("lang.prop", "selected.0") == "2" then
 else
     loadlang("langs/fr.lang");
     setvar("t_welcome", "Bienvenue");
-    setvar("b_welcome", "<b>T110 One UI 9.0</b> pour Galaxy Tab 3 Lite SM-T110.\n\nCouche Samsung integree : SystemUI, Parametres, SetupWizard, One UI Home, fonds d'ecran Note 7, root Magisk integre.\n\nPremier boot : 10 a 15 minutes possibles. Laissez la tablette branchee.");
+    setvar("b_welcome", "<b>T110 One UI 9.0</b> pour Galaxy Tab 3 Lite SM-T110.\n\nCouche Samsung integree : SystemUI, Parametres, SetupWizard, One UI Home, fonds d'ecran Note 7, root Magisk integre.\n\nPremier boot : 10 a 15 minutes possibles. Laissez la tablette branchee.\n\nTactile tourne ou scroll difficile ? Maintenez Volume+ et Volume- ensemble 3 secondes pour tourner l ecran, repetez jusqu a ce qu il soit droit. Les boutons volume montent/descendent, Power ou Home valide.");
     setvar("t_choices", "Choix d'installation");
     setvar("b_choices", "Choisissez le mode, l'option data et les extras.");
     setvar("g_mode", "Mode d'installation");
@@ -98,22 +98,37 @@ endif;
 
 viewbox(getvar("t_welcome"), getvar("b_welcome"), "@welcome");
 
+# One group per screen: the 1024x600 panel in recovery makes a
+# long scrolling form hard to use when touch axes are rotated.
+# Each screen fits without scrolling and works with volume keys.
 form(
     getvar("t_choices"),
     getvar("b_choices"),
     "@customize",
-    "install.prop",
+    "install-mode.prop",
     "mode",   getvar("g_mode"),  "", "group",
       "full", getvar("o_full"),  getvar("d_full"),  "select.selected",
-      "keep", getvar("o_keep"),  getvar("d_keep"),  "select",
+      "keep", getvar("o_keep"),  getvar("d_keep"),  "select"
+);
+form(
+    getvar("t_choices"),
+    getvar("b_choices"),
+    "@customize",
+    "install-wipe.prop",
     "wipe",   getvar("g_wipe"),  "", "group",
-      "wipe", getvar("o_wipe"),  getvar("d_wipe"),  "select",
-      "keep", getvar("o_nowipe"), getvar("d_nowipe"), "select.selected",
+      "wipe", getvar("o_wipe"),  getvar("d_wipe"),  "select.selected",
+      "keep", getvar("o_nowipe"), getvar("d_nowipe"), "select"
+);
+form(
+    getvar("t_choices"),
+    getvar("b_choices"),
+    "@customize",
+    "install-extra.prop",
     "extras", getvar("g_extra"), "", "group",
       "wifi", getvar("o_wifi"),  getvar("d_wifi"),  "check.checked"
 );
 
-if prop("install.prop", "wifi") == "1" then
+if prop("install-extra.prop", "wifi") == "1" then
     inputbox(
         getvar("t_ssid"),
         getvar("b_ssid"),
@@ -136,7 +151,7 @@ if prop("install.prop", "wifi") == "1" then
     endif;
 endif;
 
-if prop("install.prop", "wipe") == "wipe" then
+if prop("install-wipe.prop", "wipe") == "wipe" then
     if confirm(
         getvar("t_wipeconfirm"),
         getvar("b_wipeconfirm"),
@@ -152,8 +167,8 @@ endif;
 viewbox(
     getvar("t_review"),
     getvar("b_review") + "\n\n" +
-    "Mode: " + prop("install.prop", "mode") + "\n" +
-    "Data: " + prop("install.prop", "wipe") + "\n" +
+    "Mode: " + prop("install-mode.prop", "mode") + "\n" +
+    "Data: " + prop("install-wipe.prop", "wipe") + "\n" +
     "Wi-Fi SSID: " + prop("wifi.prop", "ssid"),
     "@confirm"
 );

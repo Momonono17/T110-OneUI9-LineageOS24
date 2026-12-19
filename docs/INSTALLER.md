@@ -47,15 +47,42 @@ guarantee). LineageOS Recovery verifies the whole-file
 signature before executing `update-binary`, whichever engine
 that is.
 
-Honest status: **untested on real recovery hardware.** The ANI
-display engine targets modern DRM/KMS stacks and TWRP-family
-recoveries; it has never run on goyawifi (1024x600 Vivante
-panel, 4.19 kernel, LineageOS Recovery minui). A black
-installer screen or a touch failure is possible, and with the
-engine as `update-binary` there is no automatic text fallback
-inside the same ZIP. Rescue is the text variant ZIP, kept
-unchanged. First AROMA test should happen with the text ZIP
-already on the SD card.
+Real-hardware test, 2026-12-19: **the installer screen
+works** on goyawifi in LineageOS Recovery, French Note 7
+wizard rendered in landscape, but **touch worked badly**:
+scrolling and changing options in the long choices form was
+not usable. The panel is natively 1024x600 landscape while
+the touch axes report in the panel's portrait frame, so taps
+and drags land rotated against the drawn UI. The classic
+AROMA `calibrate()` / `calibrate_matrix()` calls are no-ops
+in the ANI engine (commented out in `aui_props.c`) and the
+engine's `touch_swap_xy` flag is never set, so there is no
+config-side calibration to apply. What the engine does
+support is full display+touch rotation, cycled live by
+holding **Volume+ and Volume- together for 3 seconds**
+(persisted in `.aroma-next.conf`), plus hardware-key
+navigation in every screen: **Volume up/down move,
+Power or Home confirms**.
+
+Fixes applied after that test:
+
+- The choices form is split into one group per screen
+  (mode, data, extras), each fitting the 1024x600 panel
+  without scrolling, so rotated touch or volume keys can
+  still complete it. Choices land in
+  `/tmp/aroma/install-mode.prop`, `install-wipe.prop` and
+  `install-extra.prop`.
+- Data wipe is now the default selection, matching the
+  intended clean install.
+- The welcome screen tells the user, in French and
+  English, to hold Volume+ + Volume- for 3 seconds to
+  rotate until upright, and that volume keys navigate and
+  Power/Home confirms.
+
+With the engine as `update-binary` there is still no
+automatic text fallback inside the same ZIP. Rescue is the
+text variant ZIP, kept unchanged, plus the volume-key
+navigation above.
 
 ## What exists
 
@@ -75,8 +102,10 @@ Our recoveries are LineageOS Recovery (base, and our re-keyed
 build of it): minui framebuffer UI, no TWRP. goyawifi is a
 4.19 kernel with a Vivante GC1000 and a 1024x600 panel; ANI's
 display engine targets modern DRM/KMS stacks and its tested
-recoveries do not include LineageOS Recovery. Nobody has run
-ANI on goyawifi. That is why the AROMA ZIPs live in their own
+recoveries do not include LineageOS Recovery. It has now run
+on goyawifi: display fine, touch axes rotated against the
+landscape UI (see the real-hardware test above). That is why
+the AROMA ZIPs live in their own
 output directory next to the text variants, never replacing
 them: if the graphical installer shows a black screen, force
 stop, return to recovery and flash the text variant instead.

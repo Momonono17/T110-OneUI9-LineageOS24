@@ -7,7 +7,8 @@
 set -u
 
 AROMA_TMP="${AROMA_TMP:-/tmp/aroma}"
-INSTALL_PROP="$AROMA_TMP/install.prop"
+INSTALL_WIPE_PROP="$AROMA_TMP/install-wipe.prop"
+INSTALL_EXTRA_PROP="$AROMA_TMP/install-extra.prop"
 WIFI_PROP="$AROMA_TMP/wifi.prop"
 CONF=/data/adb/t110-wifi.conf
 
@@ -22,8 +23,8 @@ prop() {
   sed -n "s/^$2=//p" "$1" | head -n 1
 }
 
-WIPE="$(prop "$INSTALL_PROP" wipe)"
-WIFI="$(prop "$INSTALL_PROP" wifi)"
+WIPE="$(prop "$INSTALL_WIPE_PROP" wipe)"
+WIFI="$(prop "$INSTALL_EXTRA_PROP" wifi)"
 SSID="$(prop "$WIFI_PROP" ssid)"
 PSK="$(prop "$WIFI_PROP" psk)"
 

@@ -95,9 +95,9 @@ def aroma_updater_script():
         banner,
         banner + "\n"
         'ui_print("  AROMA choices: mode=" + '
-        'file_getprop("/tmp/aroma/install.prop", "mode") + '
+        'file_getprop("/tmp/aroma/install-mode.prop", "mode") + '
         '" data=" + '
-        'file_getprop("/tmp/aroma/install.prop", "wipe"));')
+        'file_getprop("/tmp/aroma/install-wipe.prop", "wipe"));')
     mount = 'mount("f2fs", "EMMC", "/dev/block/by-name/USER", "/data");'
     assert mount in script
     script = script.replace(
@@ -216,7 +216,7 @@ def main():
         ANI_BINARY_SHA256
     assert check.read(META + "update-binary-installer") == \
         real_installer
-    assert b"/tmp/aroma/install.prop" in \
+    assert b"/tmp/aroma/install-wipe.prop" in \
         check.read(META + "updater-script")
     assert b"t110-aroma-apply.sh" in \
         check.read(META + "updater-script")
