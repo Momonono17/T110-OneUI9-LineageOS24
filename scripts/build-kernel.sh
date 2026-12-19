@@ -9,7 +9,17 @@
 #   4. Builds zImage (and dtbs when the tree provides them) into out/.
 #   5. Optionally packs boot.img when mkbootimg and a ramdisk are given.
 #
+# Verified build method (2026-12-19): clang-r450784d (Android 13
+# prebuilt, the compiler the base build uses; newer clang builds a
+# kernel that hangs at boot) plus the arm-linux-androideabi-4.9 GCC
+# binutils (ld.bfd, as, ar...), LLVM_IAS=0, LT02_XZ=/usr/bin/xz and
+# goyawifi_android_defconfig. Host needs bison, flex, bc, m4, xz.
+# Set CLANG_BIN to that clang and CROSS_COMPILE to the GCC prefix.
+#
 # Environment variables:
+#   CLANG_BIN       Path to clang-r450784d clang. When set, the build
+#                   uses CC=$CLANG_BIN with GCC binutils from
+#                   CROSS_COMPILE (ld.bfd etc.), as the base does.
 #   KERNEL_DIR      Existing kernel checkout to reuse.
 #                   Default: <repo>/../src/android_kernel_samsung_lt02wifi_goyawifi
 #                   (cloned there if missing).
@@ -57,8 +67,14 @@ command -v make >/dev/null 2>&1 || die "make not found on PATH"
 # --- toolchain ---------------------------------------------------------
 setup_toolchain() {
     if [ -n "${CROSS_COMPILE:-}" ]; then
-        command -v "${CROSS_COMPILE}gcc" >/dev/null 2>&1 \
-            || die "CROSS_COMPILE set to '$CROSS_COMPILE' but ${CROSS_COMPILE}gcc not found"
+        if [ -n "${CLANG_BIN:-}" ]; then
+            [ -x "$CLANG_BIN" ] || die "CLANG_BIN not executable: $CLANG_BIN"
+            [ -x "${CROSS_COMPILE}ld.bfd" ] \
+                || die "GCC binutils not found at ${CROSS_COMPILE}ld.bfd"
+        else
+            command -v "${CROSS_COMPILE}gcc" >/dev/null 2>&1 \
+                || die "CROSS_COMPILE set to '$CROSS_COMPILE' but ${CROSS_COMPILE}gcc not found"
+        fi
         return
     fi
     if [ -n "${TOOLCHAIN_URL:-}" ]; then
@@ -153,7 +169,7 @@ pick_defconfig() {
         return
     fi
     local cand
-    for cand in goyawifi_defconfig lt02wifi_defconfig \
+    for cand in goyawifi_android_defconfig goyawifi_defconfig lt02wifi_defconfig \
                 lineageos_goyawifi_defconfig goya_defconfig \
                 pxa986_defconfig mmp_defconfig; do
         if [ -f "$KERNEL_DIR/arch/arm/configs/$cand" ]; then
@@ -196,9 +212,13 @@ mkdir -p "$OUT_DIR"
 BUILD_DIR="$OUT_DIR/kernel-build"
 mkdir -p "$BUILD_DIR"
 
+MAKE_FLAGS="ARCH=arm CROSS_COMPILE=$CROSS_COMPILE"
+if [ -n "${CLANG_BIN:-}" ]; then
+    MAKE_FLAGS="$MAKE_FLAGS CC=$CLANG_BIN LLVM_IAS=0 LD=${CROSS_COMPILE}ld.bfd AR=${CROSS_COMPILE}ar NM=${CROSS_COMPILE}nm OBJCOPY=${CROSS_COMPILE}objcopy OBJDUMP=${CROSS_COMPILE}objdump STRIP=${CROSS_COMPILE}strip LT02_XZ=/usr/bin/xz"
+fi
 info "configuring: $DEFCONFIG"
-make -C "$KERNEL_DIR" O="$BUILD_DIR" ARCH=arm \
-    CROSS_COMPILE="$CROSS_COMPILE" "$DEFCONFIG" \
+# shellcheck disable=SC2086
+make -C "$KERNEL_DIR" O="$BUILD_DIR" $MAKE_FLAGS "$DEFCONFIG" \
     || die "defconfig step failed"
 
 # Make sure emulation is actually enabled in the generated config.
@@ -207,16 +227,16 @@ if ! grep -q '^CONFIG_T110_ARMV8_EMULATION=y' "$BUILD_DIR/.config"; then
     "$KERNEL_DIR/scripts/config" --file "$BUILD_DIR/.config" \
         -e T110_ARMV8_EMULATION \
         || die "scripts/config failed to enable emulation"
-    make -C "$KERNEL_DIR" O="$BUILD_DIR" ARCH=arm \
-        CROSS_COMPILE="$CROSS_COMPILE" olddefconfig \
+    # shellcheck disable=SC2086
+    make -C "$KERNEL_DIR" O="$BUILD_DIR" $MAKE_FLAGS olddefconfig \
         || die "olddefconfig failed"
     grep -q '^CONFIG_T110_ARMV8_EMULATION=y' "$BUILD_DIR/.config" \
         || die "CONFIG_T110_ARMV8_EMULATION still not enabled; check Kconfig dependencies"
 fi
 
 info "building zImage with $JOBS jobs (this takes a while)"
-make -C "$KERNEL_DIR" O="$BUILD_DIR" ARCH=arm \
-    CROSS_COMPILE="$CROSS_COMPILE" -j"$JOBS" zImage \
+# shellcheck disable=SC2086
+make -C "$KERNEL_DIR" O="$BUILD_DIR" $MAKE_FLAGS -j"$JOBS" zImage dtbs \
     || die "kernel build failed"
 
 ZIMAGE="$BUILD_DIR/arch/arm/boot/zImage"
@@ -225,8 +245,7 @@ cp "$ZIMAGE" "$OUT_DIR/zImage"
 info "zImage: $OUT_DIR/zImage ($(stat -c%s "$OUT_DIR/zImage") bytes)"
 
 # Device trees, when the tree builds them.
-if make -C "$KERNEL_DIR" O="$BUILD_DIR" ARCH=arm \
-        CROSS_COMPILE="$CROSS_COMPILE" -j"$JOBS" dtbs >/dev/null 2>&1; then
+if true; then
     find "$BUILD_DIR/arch/arm/boot/dts" -name '*.dtb' \
         -exec cp {} "$OUT_DIR/" \; 2>/dev/null || true
     info "dtbs copied to $OUT_DIR (if any were built)"
