@@ -51,10 +51,12 @@ small static ELF launcher (installer/aroma-launcher.c):
 it writes touch_rot=270 into the first persisted-conf
 candidate the engine loads, preserving other preferences,
 then extracts and execs the pinned official engine shipped
-as update-binary-engine. The wizard therefore starts
-upright in logical 600x1024 portrait (home button at the
-bottom), display and touch rotated together, no button
-combo. If engine extraction fails, the launcher falls
+as update-binary-engine. That first fixed value was 270
+degrees, but a later real-hardware test showed the wizard
+inverted at 270, so build 8 writes 90 degrees instead.
+The wizard therefore starts upright in logical 600x1024
+portrait (home button at the bottom), display and touch
+rotated together, no button combo. If engine extraction fails, the launcher falls
 back to the text installer. See docs/INSTALLER.md.
 
 Real-hardware test, 2026-12-19, first launcher version:
@@ -106,17 +108,20 @@ Power from powered off), never a software reboot from
 Android, Magisk or an installer.
 Touch: the Zinitix sensor reports portrait 600x1024 while
 the framebuffer is landscape 1024x600. The device tree
-sets primary display orientation 270, so touch_rot=270
-(not 90) is the upright portrait direction. The stock
+sets primary display orientation 270, which suggested
+touch_rot=270, but the real-hardware test after build 7
+showed AROMA inverted at 270. Build 8 therefore uses
+touch_rot=90, rotating display and touch together in the
+opposite portrait direction. The stock
 ANI engine, however, scales raw touch independently to
 the landscape framebuffer and only then applies its
 rotation transform, which transposes the axes on this
 panel; its persisted config exposes touch_rot only, the
 classic calibrate()/calibrate_matrix() calls are no-ops,
-and the internal swap/flip flags have no setter. Build 7
-keeps 270 and volume-key navigation and documents the
-remaining touch uncertainty instead of inventing a
-calibration the engine does not implement.
+and the internal swap/flip flags have no setter. Build 8
+keeps volume-key navigation as the reliable fallback and
+documents the remaining touch uncertainty instead of
+inventing a calibration the engine does not implement.
 """
 import argparse
 import hashlib
@@ -136,11 +141,13 @@ ANI_RELEASE_URL = ("https://github.com/Miustone/"
                    "AROMA-Next-Installer/releases/download/"
                    + ANI_VERSION + "/")
 
-# goyawifi default orientation: 270 degrees clockwise from
-# the panel's native landscape gives an upright 600x1024
-# portrait wizard (home button at the bottom). The engine
-# rotates display and touch together at this setting.
-DEFAULT_ROTATION_DEG = 270
+# goyawifi default orientation: real-hardware testing
+# showed the wizard inverted at 270 degrees, so build 8
+# uses 90 degrees from the panel's native landscape for
+# an upright 600x1024 portrait wizard (home button at
+# the bottom). The engine rotates display and touch
+# together at this setting.
+DEFAULT_ROTATION_DEG = 90
 
 META = "META-INF/com/google/android/"
 # Resources lifted from the official ANI template ZIP (Apache
@@ -265,7 +272,28 @@ def main():
                                 "software reboot to recovery "
                                 "sets the sticky PMIC flag "
                                 "and can loop recovery/"
-                                "Download (docs/RECOVERY.md)"}
+                                "Download (docs/RECOVERY.md)",
+              "pmic_flag": {
+                  "register": "88PM822 PM822_GENERAL_USE_REG "
+                              "0xef (kernel drivers/mfd/"
+                              "88pm800.c)",
+                  "set_by": "reboot cmd 'recovery' writes "
+                            "PM822_REBOOT_RECOVERY 0x06",
+                  "cleared_by": "normal reboot (no cmd or "
+                                "'recovery_done') writes "
+                                "PM822_BOOT_BY_RECOVERY_DONE "
+                                "0x0c in the reboot notifier "
+                                "before restart",
+                  "power_off": "SYS_POWER_OFF writes "
+                               "BOOT_BY_NONE|SHUTDOWN "
+                               "(0xa0), not 0x0c: powering "
+                               "off does not clear the "
+                               "sticky flag",
+                  "procedure": "after install, choose "
+                               "Reboot system now in "
+                               "recovery (normal reboot) "
+                               "once; never software "
+                               "reboot to recovery/download"}}
 
     aroma_bin = open(args.aroma_binary, "rb").read()
     assert sha256(aroma_bin) == ANI_BINARY_SHA256, \
@@ -295,7 +323,7 @@ def main():
                                       "hwrotation 270, "
                                       "minui ROTATION_LEFT",
                 "chosen_touch_rot": DEFAULT_ROTATION_DEG,
-                "rejected_touch_rot": 90,
+                "rejected_touch_rot": 270,
                 "persisted_config_keys": ["touch_rot"],
                 "calibrate_calls": "no-op in ANI engine",
                 "swap_flip_flags": "internal only, no "

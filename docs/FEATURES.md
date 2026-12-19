@@ -52,7 +52,14 @@ Real toggles and actions:
 - Adblock: AdAway hosts list shipped disabled in the module,
   toggled from T110 Settings by renaming `hosts.off` to `hosts`
   inside the module (root) and rebooting; no VPN, no service
-- Extended power menu: reboot, recovery, download mode, power off
+- Extended power menu: reboot, power off. No software reboot
+  to recovery or download anywhere: on goyawifi that sets the
+  sticky PMIC flag (`PM822_REBOOT_RECOVERY`) and can loop
+  recovery/Download; recovery entry is hardware keys only
+  (Volume Up + Home + Power from powered off). Source fixed
+  in build 8; the T110 Settings APK inside the current system
+  image still contains the old buttons until the next system
+  rebuild, so do not use them.
   (root, with confirmation)
 - Fallback panel that does not depend on Samsung Settings: Wi-Fi,
   Bluetooth, airplane mode, brightness, media volume, app list

@@ -187,15 +187,14 @@ public class MainActivity extends Activity {
         addButton(power, t("Reboot", "Redémarrer"),
                 () -> confirmRoot(t("Reboot now?", "Redémarrer maintenant ?"),
                         "reboot"));
-        addButton(power, t("Reboot to recovery",
-                        "Redémarrer en recovery"),
-                () -> confirmRoot(t("Reboot to recovery?",
-                        "Redémarrer en recovery ?"), "reboot recovery"));
-        addButton(power, t("Reboot to download mode",
-                        "Redémarrer en mode download"),
-                () -> confirmRoot(t("Reboot to download mode?",
-                        "Redémarrer en mode download ?"),
-                        "reboot download"));
+        power.addView(caption(t(
+                "Recovery entry is hardware keys only on this "
+                        + "tablet (sticky PMIC flag): power off, "
+                        + "then Volume Up + Home + Power.",
+                "Recovery uniquement par touches physiques sur "
+                        + "cette tablette (flag PMIC colle) : "
+                        + "eteindre, puis Volume haut + Home + "
+                        + "Power.")));
         addButton(power, t("Power off", "Éteindre"),
                 () -> confirmRoot(t("Power off now?",
                         "Éteindre maintenant ?"), "reboot -p"));

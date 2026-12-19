@@ -113,8 +113,14 @@ Rules that follow:
 
 - Always enter recovery with **Volume Up + Home + Power** from
   a powered-off state.
-- Never use "Reboot to recovery" from Android, Magisk or an
-  installer script on this tablet.
+- Never use "Reboot to recovery" (or download) from Android,
+  Magisk, T110 Settings or an installer script on this tablet.
+- Clearing, verified in the 4.19 kernel source
+  (`drivers/mfd/88pm800.c`): a normal reboot writes
+  `PM822_BOOT_BY_RECOVERY_DONE` (0x0c) to PMIC register 0xef
+  in the reboot notifier. So after installing anything,
+  choose **Reboot system now** in recovery once. Power off
+  writes 0xa0 instead and does not clear the flag.
 - The build 6 ZIP does not reboot at the end, on purpose.
 - If trapped in Download: unplug USB, hold Power + Volume Down
   until the screen goes black, then immediately
@@ -136,10 +142,13 @@ altogether.
 3. Apply update, choose the ZIP from the SD card. Signature
    verification takes about 100 seconds on this hardware;
    the write itself is a few seconds.
-4. When it finishes, power off completely (do not reboot to
-   recovery from the menu if it offers a software path).
-5. Enter recovery again with Volume Up + Home + Power: TWRP
-   should appear, portrait, touch aligned.
+4. When it finishes, choose Reboot system now once (normal
+   reboot; this writes `PM822_BOOT_BY_RECOVERY_DONE` and
+   clears any sticky flag). Do not power off first, and do
+   not reboot to recovery from any software menu.
+5. Power off, then enter recovery again with
+   Volume Up + Home + Power: TWRP should appear, portrait,
+   touch aligned.
 6. First thing in TWRP: Backup Boot + Recovery + System Image
    + Data + EFS to the MicroSD card, before flashing anything
    else. That backup is the rescue path that never existed

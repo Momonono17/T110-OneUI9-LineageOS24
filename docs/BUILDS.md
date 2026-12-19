@@ -19,6 +19,7 @@ unless stated otherwise.
 | 5 | 2026-12-19 | Launcher `_start` rewritten in naked assembly loading argc/argv from the initial stack; every stage reported on the recovery output fd, stderr and `/tmp/aroma-launcher.log`; engine runs as a waited child and its exit status is reported; environment preserved. Base boot image byte-identical. Awaiting first real-hardware launch. | `5bf01317bf5b613af8b0765dde17a2c525f8ca806bd248590eecc717395b0ff4` |
 | 6 | 2026-12-19 | TWRP recovery switch: flashable ZIP writing the unmodified samsung-goya TWRP 3.7.0 image (release `twrp-goyawifi-16`, SHA-256 `3b78111d...aa926`, 15,675,392 bytes, fits the 16 MiB RECOVERY partition) to `mmcblk0p9` from the current recovery, nothing else touched, no auto-reboot (sticky PMIC recovery flag). Two signature variants as usual. See `docs/RECOVERY.md`. Awaiting first real-hardware launch. | `bcc66acda0efc711954236e4c39d827b197604eada7c421c7694de939dd59049` |
 | 7 | 2026-12-19 | ROM Download-loop and touch audit build. AROMA ZIP ships no `recovery.img` and writes no RECOVERY, PARAM, /misc or BCB: SYSTEM, base boot image byte-identical to KERNEL, and /data only; installed recovery (TWRP from build 6, or LineageOS Recovery) is kept. ROM builds must not flash a recovery image again. Sticky PMIC flag documented: software reboot to recovery can loop recovery/Download, recovery entry is hardware keys only. Touch kept at `touch_rot=270` (device primary orientation 270; 90 would be upside-down portrait), with the honest uncertainty that stock ANI scales the portrait 600x1024 Zinitix sensor to the landscape 1024x600 framebuffer before rotating, transposing axes, and exposes no persisted swap/flip or working calibration; volume keys remain reliable navigation. Awaiting real-hardware test. | `8fceba0bf284c1654abf798415c7f0f3c21766016954b6d3287cc80c7bd34a5d` |
+| 8 | 2026-12-19 | AROMA orientation inverted on real hardware at `touch_rot=270` (everything upside down), so build 8 flips the launcher and wizard text to `touch_rot=90`, display and touch rotated together. Same payload as build 7 otherwise: no `recovery.img`, no RECOVERY/PARAM//misc/BCB write, base boot image byte-identical. PMIC flag attacked from the kernel source (`drivers/mfd/88pm800.c`): reboot cmd `recovery` writes `PM822_REBOOT_RECOVERY` (0x06) to register 0xef; a normal reboot (no cmd, or `recovery_done`) writes `PM822_BOOT_BY_RECOVERY_DONE` (0x0c) in the reboot notifier and clears the sticky flag; power off writes 0xa0 and does not clear it. Exact procedure, now also on the wizard done screen: after install choose **Reboot system now** in recovery once (normal reboot), do not power off first, never software reboot to recovery/download anywhere. T110 Settings source no longer offers software reboot to recovery/download (shipped APK in the current system image still has the old buttons until the next system rebuild; do not use them). Awaiting real-hardware test. | `ec91f23fc049e67fc2ab82a99db2575f40a8621322f7045c5ac3cb12928595ac` |
 
 Build 5 variants:
 
@@ -63,6 +64,25 @@ Build 7 variants:
   `eb6c264ff12f831ce4311f1f2de15a5f1560d92713ad24fbeb655d7900b7102f`.
 - No `recovery.img` entry in either variant; the updater
   script contains no RECOVERY, PARAM, /misc or BCB write.
+- `boot.img` in both: base boot image byte-identical,
+  SHA-256
+  `7e912d574e346d349e0d5ab163547fd57234624218ca108ac200334b829045b2`.
+
+Build 8 variants:
+
+- `t110-oneui9-build8-aroma.zip` — project key, for the
+  re-keyed recovery. 977,470,341 bytes, SHA-256
+  `ec91f23fc049e67fc2ab82a99db2575f40a8621322f7045c5ac3cb12928595ac`.
+- `t110-oneui9-build8-aroma-losrecovery.zip` — public AOSP
+  testkey, for the base LineageOS Recovery (no authenticity
+  guarantee). 977,470,732 bytes, SHA-256
+  `338fc9530342120138ac593cd426bd41573f3d0f38b44f069b55aad9eb7100a1`.
+- Signed regions byte-identical between variants:
+  `d42f9bd6770e003567753173620a57312fb3ea2a191b20d86ec19eb78b2e4ea8`.
+- No `recovery.img` entry in either variant; the updater
+  script contains no RECOVERY, PARAM, /misc or BCB write.
+- Launcher and wizard write/state `touch_rot=90` (verified
+  in both ZIPs); no `touch_rot=270` remains in the launcher.
 - `boot.img` in both: base boot image byte-identical,
   SHA-256
   `7e912d574e346d349e0d5ab163547fd57234624218ca108ac200334b829045b2`.

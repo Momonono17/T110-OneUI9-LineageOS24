@@ -33,7 +33,7 @@ selectbox(
 if prop("lang.prop", "selected.0") == "2" then
     loadlang("langs/en.lang");
     setvar("t_welcome", "Welcome");
-    setvar("b_welcome", "<b>T110 One UI 9.0</b> for Galaxy Tab 3 Lite SM-T110.\n\nIntegrated Samsung layer: SystemUI, Settings, SetupWizard, One UI Home, Note 7 wallpapers, Magisk root built in.\n\nFirst boot can take 10-15 minutes. Keep the tablet plugged in.\n\nThe installer is fixed in portrait (270 degrees) for this tablet. If touch is offset, Volume keys move up/down and Power or Home confirms.");
+    setvar("b_welcome", "<b>T110 One UI 9.0</b> for Galaxy Tab 3 Lite SM-T110.\n\nIntegrated Samsung layer: SystemUI, Settings, SetupWizard, One UI Home, Note 7 wallpapers, Magisk root built in.\n\nFirst boot can take 10-15 minutes. Keep the tablet plugged in.\n\nThe installer is fixed in portrait (90 degrees) for this tablet. If touch is offset, Volume keys move up/down and Power or Home confirms.");
     setvar("t_choices", "Installation choices");
     setvar("b_choices", "Pick the install mode, the data option and extras.");
     setvar("g_mode", "Install mode");
@@ -61,11 +61,11 @@ if prop("lang.prop", "selected.0") == "2" then
     setvar("b_install", "Flashing system and boot; recovery is kept...");
     setvar("f_install", "Installation finished.");
     setvar("t_done", "Done");
-    setvar("b_done", "<b>Installation complete.</b>\n\nPower off, then start normally. Never use software reboot to recovery on this tablet; enter recovery only with Volume Up + Home + Power. First boot can take 10-15 minutes.");
+    setvar("b_done", "<b>Installation complete.</b>\n\nChoose Reboot system now in recovery (normal reboot, this clears the sticky PMIC recovery flag). Do not power off first. Never use software reboot to recovery or download on this tablet; enter recovery only with Volume Up + Home + Power. First boot can take 10-15 minutes.");
 else
     loadlang("langs/fr.lang");
     setvar("t_welcome", "Bienvenue");
-    setvar("b_welcome", "<b>T110 One UI 9.0</b> pour Galaxy Tab 3 Lite SM-T110.\n\nCouche Samsung integree : SystemUI, Parametres, SetupWizard, One UI Home, fonds d'ecran Note 7, root Magisk integre.\n\nPremier boot : 10 a 15 minutes possibles. Laissez la tablette branchee.\n\nL installateur est fixe en portrait (270 degres) pour cette tablette. Si le tactile est decale, les boutons volume montent/descendent et Power ou Home valide.");
+    setvar("b_welcome", "<b>T110 One UI 9.0</b> pour Galaxy Tab 3 Lite SM-T110.\n\nCouche Samsung integree : SystemUI, Parametres, SetupWizard, One UI Home, fonds d'ecran Note 7, root Magisk integre.\n\nPremier boot : 10 a 15 minutes possibles. Laissez la tablette branchee.\n\nL installateur est fixe en portrait (90 degres) pour cette tablette. Si le tactile est decale, les boutons volume montent/descendent et Power ou Home valide.");
     setvar("t_choices", "Choix d'installation");
     setvar("b_choices", "Choisissez le mode, l'option data et les extras.");
     setvar("g_mode", "Mode d'installation");
@@ -93,7 +93,7 @@ else
     setvar("b_install", "Flash du systeme et du boot ; recovery conserve...");
     setvar("f_install", "Installation terminee.");
     setvar("t_done", "Termine");
-    setvar("b_done", "<b>Installation terminee.</b>\n\nEteignez completement, puis demarrez normalement. N utilisez jamais le redemarrage logiciel vers recovery sur cette tablette ; recovery uniquement avec Volume haut + Home + Power. Premier boot : 10 a 15 minutes possibles.");
+    setvar("b_done", "<b>Installation terminee.</b>\n\nChoisissez Reboot system now dans le recovery (redemarrage normal, il efface le flag PMIC recovery colle). N eteignez pas avant. N utilisez jamais le redemarrage logiciel vers recovery ou download sur cette tablette ; recovery uniquement avec Volume haut + Home + Power. Premier boot : 10 a 15 minutes possibles.");
 endif;
 
 viewbox(getvar("t_welcome"), getvar("b_welcome"), "@welcome");

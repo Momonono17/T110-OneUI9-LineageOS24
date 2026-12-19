@@ -348,3 +348,67 @@ already used here applies there too: untested stays labelled
 untested, the kernel panic and its revert stay in the
 changelog, and credits (LineageOS base, 1Jesper1 trees,
 UN1CA inspiration, wallpaper sources) stay visible.
+
+## Build 8: AROMA inverted at 270, flip to 90, PMIC flag
+
+Real-hardware test after build 7: everything in AROMA was
+inverted at `touch_rot=270`, despite the device-tree primary
+orientation suggesting 270. Build 8 therefore flips the
+launcher (`installer/aroma-launcher.c`) and the wizard
+welcome text to `touch_rot=90`. The engine rotates display
+and touch together at that setting, so both invert together;
+the remaining stock-engine axis-transposition uncertainty
+from the build 7 touch audit is unchanged, and volume keys
+plus Power/Home remain the reliable navigation fallback.
+Payload is otherwise build 7: no `recovery.img`, no
+RECOVERY/PARAM//misc/BCB write, base boot image
+byte-identical, two whole-file signed variants.
+
+PMIC flag, from the 4.19 kernel source itself
+(`drivers/mfd/88pm800.c`, `pm822_reboot_notifier`, register
+`PM822_GENERAL_USE_REG` 0xef on the 88PM822):
+
+- Reboot with cmd `recovery` writes
+  `PM822_REBOOT_RECOVERY` (0x06). S-BOOT latches that as a
+  sticky recovery state and can loop recovery or fall to
+  Download.
+- A normal reboot (no cmd, or cmd `recovery_done`) writes
+  `PM822_BOOT_BY_RECOVERY_DONE` (0x0c) in the reboot
+  notifier, before restart, and clears the sticky flag.
+  This happens in whichever kernel performs the reboot:
+  recovery kernel or Android kernel, same driver.
+- Power off does **not** clear it: `SYS_POWER_OFF` skips
+  the notifier value and `pm822_poweroff` writes
+  `PM822_BOOT_BY_NONE | PM822_SHUTDOWN_BY_POWEROFF` (0xa0).
+  Earlier advice to power off completely after install was
+  therefore wrong for clearing this flag.
+- Reboot cmd `download`/`bootloader` writes
+  `PM822_REBOOT_DOWNLOAD` (0x1e): also banned in software.
+
+Can the installer or first boot pose the clearing itself?
+The clearing value is only written by the kernel reboot
+notifier during an actual normal reboot; there is no
+userspace interface to write register 0xef, and writing the
+PMIC directly over I2C from recovery would bypass the
+driver on the only tablet. First boot cannot help either:
+if the flag is latched, S-BOOT may never reach Android.
+The safe, exact procedure is therefore:
+
+1. Enter recovery with hardware keys only
+   (Volume Up + Home + Power from powered off).
+2. Install build 8.
+3. On the wizard done screen, follow its text: choose
+   **Reboot system now** in recovery. That normal reboot
+   writes 0x0c and clears the flag before S-BOOT runs,
+   even if Android then fails to boot.
+4. Do not power off first, and never use software reboot
+   to recovery or download anywhere: Android, Magisk,
+   installer, or T110 Settings. The T110 Settings source
+   had those two buttons; they are removed in build 8
+   source, but the APK inside the current system image
+   still contains them until the next system rebuild, so
+   they must not be used.
+5. If already trapped in Download: unplug USB, hold
+   Power + Volume Down until black, release Volume Down,
+   immediately Volume Up + Home + Power into recovery,
+   then Reboot system now once to clear the flag.

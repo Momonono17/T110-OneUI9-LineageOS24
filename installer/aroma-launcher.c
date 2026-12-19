@@ -17,15 +17,17 @@
  * the stored (uncompressed) engine entry.
  *
  * Jobs, in order:
- *   1. Write touch_rot=270 into the first persisted
+ *   1. Write touch_rot=90 into the first persisted
  *      .aroma-next.conf candidate the AROMA-Next engine
  *      loads (/sdcard, /data/media/0, /data/adb),
  *      preserving other preferences. ANI has no
  *      aroma-config key for the initial rotation; its
  *      compiled-in default is the panel's native
- *      1024x600 landscape, sideways in portrait. 270
- *      degrees starts the wizard upright in logical
- *      600x1024 portrait, display and touch together.
+ *      1024x600 landscape, sideways in portrait.
+ *      Real-hardware test 2026-12-19 showed the wizard
+ *      inverted at 270 degrees, so build 8 writes 90
+ *      degrees to start it upright in logical 600x1024
+ *      portrait, display and touch together.
  *   2. Extract update-binary-engine from this ZIP to
  *      /tmp/aroma-engine, chmod 0755, exec it with the
  *      exact arguments recovery passed (version, output
@@ -200,7 +202,7 @@ static void write_orientation(void)
         break;
     }
     {
-        const char *line = "touch_rot=270\n";
+        const char *line = "touch_rot=90\n";
         int j;
         for (j = 0; line[j]; j++)
             conf_buf[kept++] = (u8)line[j];
