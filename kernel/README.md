@@ -21,8 +21,10 @@ and consult the S3 port authors before reusing any of their code.
 
 ## Status
 
-Built and verified in the compiled kernel on 2026-12-19, still
-untested on hardware: no SM-T110 is available, so no boot claim.
+Built and verified in the compiled kernel on 2026-12-19. First
+real-device test the same day: kernel panic, see below. The
+prototype has been re-packed with the base kernel until the panic
+is understood; no boot claim for the compiled kernel.
 
 - Integrated into the 1Jesper1 `goyawifi-24.0` tree (Linux
   4.19.325) under `arch/arm/kernel/`, gated by
@@ -56,7 +58,47 @@ untested on hardware: no SM-T110 is available, so no boot claim.
   The prototype ZIP was re-packed with this boot image in both
   signed variants (identical signed region, SHA-256
   `6e61ec7946eb448504a8ce385323f8337b59d8cf53b7a662e82f08b90ddac8bd`).
-- Next: a real-device boot test before any release claim. Extend
-  coverage (VFPv4 `vrint*`, half-float) only as the instruction
-  census demands (`docs/LIBRARIES.md`), and profile: every
-  emulated instruction costs an undefined-instruction fault.
+## First real-device test: kernel panic (2026-12-19)
+
+The prototype with the compiled kernel was flashed on a real
+SM-T110. It panics about 5.5 s into boot, before userspace:
+exception stack through `gic_handle_irq` and
+`cpuidle_enter_state` / `cpu_startup_entry`, then
+"Rebooting in 10 seconds". The LineageOS splash is still on
+screen, so this is a kernel-side failure, not SystemUI or the
+Samsung layer. The prototype ZIPs have been re-packed identical
+except for the boot image, which again carries the base
+LineageOS 24 beta3 kernel and its Magisk ramdisk, to unblock
+testing of everything above the kernel.
+
+Ranked hypotheses, none proven yet:
+
+1. **Appended DTB differs from the base.** The base boot image
+   carries a 23,425-byte DTB; the pack appended the freshly built
+   `pxa986-samsung-goyawifi.dtb` at 23,657 bytes. A panic in IRQ
+   handling and cpuidle entry fits a device-tree mismatch in
+   interrupt-controller or idle-state nodes. First fix to try:
+   pack the compiled zImage with the base DTB extracted from the
+   base boot image, changing one variable at a time.
+2. **Defconfig drift.** The build used
+   `goyawifi_android_defconfig` from the cloned tree; if the base
+   beta3 kernel was built with a different config (cpuidle,
+   GIC, or PXA power options), the same panic shape is plausible.
+   Diff the generated `.config` against the base kernel's config
+   if it can be extracted (`/proc/config.gz` on the base build).
+3. **Emulation initcall.** `CONFIG_T110_ARMV8_EMULATION` registers
+   undefined-instruction hooks at init. Nothing in the trace
+   points at the hooks, and no Samsung library has run at 5.5 s,
+   but a bad registration could corrupt trap handling. Test by
+   building with the option off, everything else identical.
+4. **Toolchain.** Least likely: the build deliberately used the
+   base build's clang-r450784d plus GCC 4.9 binutils, the method
+   the device tree notes prescribe.
+
+Next: boot the re-packed base-kernel prototype to validate the
+rest of the stack, then bisect the kernel with the three builds
+above (base DTB, emulation off, config diff) before any release
+claim. Extend emulation coverage (VFPv4 `vrint*`, half-float)
+only as the instruction census demands (`docs/LIBRARIES.md`),
+and profile: every emulated instruction costs an
+undefined-instruction fault.

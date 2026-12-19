@@ -115,6 +115,15 @@ and what transfers to the SM-T110.
   critical and untestable here, so it waits for a device or
   emulator boot of the current prototype; integration conditions
   are listed in `docs/SETUPWIZARD.md`.
+- **First real-device test, 2026-12-19: kernel panic.** The
+  prototype carrying the compiled kernel panics about 5.5 s into
+  boot (`gic_handle_irq` / `cpuidle_enter_state`, reboot in
+  10 s), before userspace. The prototype has been re-packed
+  identical except for the boot image, back on the base
+  LineageOS 24 beta3 kernel, so the Samsung layer above the
+  kernel can be tested next. Analysis and ranked hypotheses in
+  `kernel/README.md`; the compiled kernel stays out until the
+  panic is bisected.
 
 Take LineageOS 24, extract its `system.img`, and modify it by adding
 the Samsung libraries, SystemUI, the launcher, and everything else

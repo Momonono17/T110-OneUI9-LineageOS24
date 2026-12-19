@@ -379,6 +379,7 @@ def main():
     k2, r2, cmd2, addrs2, name2 = parse_boot(new_boot)
     assert k2 == kernel and r2 == ramdisk
     assert cmd2 == cmdline and addrs2 == addrs and name2 == boot_name
+    report["kernel"] = "compiled" if args.kernel else "base"
     report["boot"] = {"size": len(new_boot), "sha256": sha256(new_boot),
                       "magisk_ramdisk_preserved": True,
                       "ramdisk_size": len(ramdisk),
