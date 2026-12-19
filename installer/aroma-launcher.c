@@ -17,10 +17,12 @@
  * the stored (uncompressed) engine entry.
  *
  * Jobs, in order:
- *   1. Write touch_rot=90 into the first persisted
- *      .aroma-next.conf candidate the AROMA-Next engine
- *      loads (/sdcard, /data/media/0, /data/adb),
- *      preserving other preferences. ANI has no
+ *   1. Delete every persisted .aroma-next.conf candidate
+ *      the AROMA-Next engine loads (/sdcard,
+ *      /data/media/0, /data/adb) and write a fresh
+ *      touch_rot=90-only config to every one of them
+ *      (build 9; writing only the first let a stale
+ *      config win on real hardware). ANI has no
  *      aroma-config key for the initial rotation; its
  *      compiled-in default is the panel's native
  *      1024x600 landscape, sideways in portrait.
@@ -70,6 +72,7 @@ typedef unsigned char u8;
 #define SYS_open   5
 #define SYS_close  6
 #define SYS_execve 11
+#define SYS_unlink 10
 #define SYS_chmod  15
 #define SYS_lseek  19
 #define SYS_mkdir  39
@@ -171,56 +174,69 @@ static const char *conf_candidates[] = {
     0
 };
 
-static u8 conf_buf[8192];
+static u8 conf_buf[64];
 
-static void write_orientation(void)
+/*
+ * Build 9: force the orientation, leave nothing stale.
+ *
+ * The previous launcher preserved other preferences and
+ * wrote only the FIRST candidate it could open, then
+ * returned. Real-hardware report after build 8: "AROMA
+ * nothing changes", still inverted. Two ways that first
+ * write can be invisible to the engine:
+ *   - /sdcard in the LineageOS Recovery ramdisk is a plain
+ *     ramdisk directory (mode 0777, not a mount). Writing
+ *     there succeeds, the launcher returns, and a later
+ *     mount over /sdcard (or the engine resolving the
+ *     mounted internal storage) hides that file and
+ *     exposes the old persisted config underneath, with
+ *     the old touch_rot value. The engine loads the
+ *     FIRST existing candidate, so one stale file wins.
+ *   - A stale config saved by a previous engine run in
+ *     /data/media/0 or /data/adb is never touched when
+ *     the /sdcard write succeeds first.
+ * So: unlink every candidate, then write a fresh
+ * touch_rot=90-only config to EVERY candidate that
+ * opens, verify each by reading it back, and report how
+ * many locations were forced. No preference is preserved:
+ * a stale theme/lang line is not worth a wrong rotation.
+ * Returns the number of verified locations.
+ */
+static int write_orientation(void)
 {
-    int kept = 0;
+    static const char *parents[] = {
+        "/sdcard", "/data/media", "/data/media/0",
+        "/data/adb", 0
+    };
+    const char *line = "touch_rot=90\n";
+    int line_len = slen(line);
+    int forced = 0;
     int i;
-    /* Keep existing preferences except stale touch_rot. */
-    for (i = 0; conf_candidates[i]; i++) {
-        int fd = xopen(conf_candidates[i], O_RDONLY, 0);
-        if (fd < 0) continue;
-        int n = xread(fd, conf_buf, (int)sizeof(conf_buf) - 32);
-        xclose(fd);
-        if (n > 0) {
-            int r = 0, w = 0;
-            while (r < n) {
-                int eol = r;
-                while (eol < n && conf_buf[eol] != '\n') eol++;
-                if (eol < n) eol++;
-                if (!seq((const char *)conf_buf + r,
-                         "touch_rot=", 10)) {
-                    int j;
-                    for (j = r; j < eol; j++)
-                        conf_buf[w++] = conf_buf[j];
-                }
-                r = eol;
-            }
-            kept = w;
-        }
-        break;
-    }
-    {
-        const char *line = "touch_rot=90\n";
-        int j;
-        for (j = 0; line[j]; j++)
-            conf_buf[kept++] = (u8)line[j];
-    }
-    xmkdir("/sdcard", 0755);
+    for (i = 0; parents[i]; i++)
+        xmkdir(parents[i], 0755);
+    for (i = 0; conf_candidates[i]; i++)
+        sys3(SYS_unlink, (int)conf_candidates[i], 0, 0);
     for (i = 0; conf_candidates[i]; i++) {
         int fd = xopen(conf_candidates[i],
                        O_WRONLY_CREAT_TRUNC, 0644);
         if (fd < 0) continue;
         int done = 0;
-        while (done < kept) {
-            int n = xwrite(fd, conf_buf + done, kept - done);
+        while (done < line_len) {
+            int n = xwrite(fd, line + done, line_len - done);
             if (n <= 0) break;
             done += n;
         }
         xclose(fd);
-        if (done == kept) return;
+        if (done != line_len) continue;
+        fd = xopen(conf_candidates[i], O_RDONLY, 0);
+        if (fd < 0) continue;
+        int n = xread(fd, conf_buf, (int)sizeof(conf_buf));
+        xclose(fd);
+        if (n == line_len &&
+            seq((const char *)conf_buf, line, line_len))
+            forced++;
     }
+    return forced;
 }
 
 /* ---- ZIP extraction (stored entries only) ---- */
@@ -435,7 +451,21 @@ int launcher_main(int argc, char **argv)
 
     report(out_fd, "AROMA launcher starting (portrait fix, "
                    "engine extraction).");
-    write_orientation();
+    {
+        int forced = write_orientation();
+        char buf[96];
+        const char *pre = "AROMA orientation touch_rot=90 "
+                          "forced in ";
+        const char *post = " config location(s), old "
+                           "config deleted.";
+        int n = 0;
+        const char *p;
+        for (p = pre; *p; p++) buf[n++] = *p;
+        buf[n++] = (char)('0' + forced);
+        for (p = post; *p; p++) buf[n++] = *p;
+        buf[n] = 0;
+        report(out_fd, buf);
+    }
 
     if (extract_entry(zip_path,
                       "META-INF/com/google/android/"

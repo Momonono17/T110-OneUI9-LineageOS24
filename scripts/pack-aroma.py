@@ -122,6 +122,32 @@ and the internal swap/flip flags have no setter. Build 8
 keeps volume-key navigation as the reliable fallback and
 documents the remaining touch uncertainty instead of
 inventing a calibration the engine does not implement.
+
+Build 9 boot audit, after the report that the problem
+must be boot.img and that AROMA orientation changes
+nothing: boot.img in build 8 is byte-identical to the
+base beta3 boot image (same SHA-256, header, kernel,
+appended DTB, Magisk ramdisk, cmdline, no SEANDROID
+trailer in either, same size and padding), and the
+installer writes it with the exact Edify call the base
+OTA uses, to the same KERNEL partition. The TWRP build 6
+recovery image differs (own kernel/DTB/ramdisk/cmdline)
+but shares header layout, page size, board name and the
+absence of a Samsung trailer. So the Download loop is
+not a boot.img difference. Two things were never proven
+on hardware and build 9 closes both: (1) the bytes on
+the KERNEL partition after the write (Edify ignores the
+package_extract_file return value) -- the updater now
+reads back the image and aborts on SHA-256 mismatch;
+(2) the orientation config reaching the engine -- the
+launcher wrote only the first .aroma-next.conf candidate
+(/sdcard is a plain ramdisk directory in the base
+recovery, so that write can be hidden by a later mount
+and a stale persisted config with the old rotation wins,
+the engine loading the first existing candidate). The
+build 9 launcher deletes every candidate, writes a fresh
+touch_rot=90 config to all of them, verifies by reading
+back, and reports the count on the recovery screen.
 """
 import argparse
 import hashlib
@@ -214,6 +240,16 @@ def aroma_updater_script(no_recovery_flash=False):
         'file_getprop("/tmp/aroma/install-mode.prop", "mode") + '
         '" data=" + '
         'file_getprop("/tmp/aroma/install-wipe.prop", "wipe"));')
+    boot_step = ('package_extract_file("boot.img", '
+                 '"/dev/block/by-name/KERNEL");')
+    assert boot_step in script
+    script = script.replace(
+        boot_step,
+        boot_step + "\n"
+        'ui_print("        Verifying boot partition...");\n'
+        'run_program("/tmp/install/bin/t110-verify-boot.sh")'
+        ' == 0 ||\n'
+        '  abort("E3006: Boot partition readback mismatch.");')
     mount = 'mount("f2fs", "EMMC", "/dev/block/by-name/USER", "/data");'
     assert mount in script
     script = script.replace(
@@ -307,10 +343,14 @@ def main():
             "default_rotation_deg_clockwise":
                 DEFAULT_ROTATION_DEG,
             "logical_resolution": "600x1024 portrait",
-            "mechanism": "ELF launcher update-binary writes "
-                         "touch_rot into the first "
-                         ".aroma-next.conf candidate "
-                         "before execing the engine",
+            "mechanism": "ELF launcher update-binary deletes "
+                         "every .aroma-next.conf candidate, "
+                         "writes a fresh touch_rot config "
+                         "to all of them, verifies by "
+                         "reading back and reports the "
+                         "count, before execing the engine "
+                         "(build 9; first-candidate-only "
+                         "let a stale config win)",
             "reason": "goyawifi wizard must start upright "
                       "in portrait, display and touch "
                       "together, no button combo",
@@ -369,6 +409,10 @@ def main():
                               "note7", "theme.prop"), "rb").read()
     apply_script = open(os.path.join(
         args.installer_dir, "t110-aroma-apply.sh"), "rb").read()
+    verify_boot = open(os.path.join(
+        args.installer_dir, "t110-verify-boot.sh"), "rb").read()
+    assert b"7e912d574e346d349e0d5ab163547fd57234624218ca" \
+        in verify_boot
     launcher = open(args.launcher, "rb").read()
     check_elf_arm32(launcher)
     # Static: no PT_INTERP program header.
@@ -413,7 +457,8 @@ def main():
                 (META + "update-binary-installer", real_installer),
                 (META + "aroma-config", aroma_config),
                 (META + "aroma/themes/note7/theme.prop", theme),
-                ("install/bin/t110-aroma-apply.sh", apply_script)):
+                ("install/bin/t110-aroma-apply.sh", apply_script),
+                ("install/bin/t110-verify-boot.sh", verify_boot)):
             info = zipfile.ZipInfo(name)
             info.external_attr = exec_attr
             info.compress_type = zipfile.ZIP_STORED
@@ -433,6 +478,7 @@ def main():
                 META + "aroma-config",
                 META + "aroma/themes/note7/theme.prop",
                 "install/bin/t110-aroma-apply.sh",
+                "install/bin/t110-verify-boot.sh",
                 "system.new.dat.br", "boot.img"}
     if not args.no_recovery_flash:
         required.add("recovery.img")
@@ -448,6 +494,10 @@ def main():
         check.read(META + "updater-script")
     assert b"t110-aroma-apply.sh" in \
         check.read(META + "updater-script")
+    assert b"t110-verify-boot.sh" in \
+        check.read(META + "updater-script")
+    assert check.read("install/bin/t110-verify-boot.sh") == \
+        verify_boot
     updater_check = check.read(META + "updater-script")
     for forbidden in (b"/dev/block/by-name/PARAM",
                       b"/misc", b"BCB", b"valid_boot"):
@@ -460,7 +510,13 @@ def main():
     boot_data = check.read("boot.img")
     report["boot"] = {
         "size": len(boot_data), "sha256": sha256(boot_data),
-        "source": "base boot image byte-identical"}
+        "source": "base boot image byte-identical",
+        "write": "package_extract_file to "
+                 "/dev/block/by-name/KERNEL, same call "
+                 "as the base OTA, then readback "
+                 "SHA-256 verified by "
+                 "install/bin/t110-verify-boot.sh, "
+                 "updater aborts on mismatch"}
     assert report["boot"]["sha256"] == (
         "7e912d574e346d349e0d5ab163547fd57234624218ca108"
         "ac200334b829045b2")

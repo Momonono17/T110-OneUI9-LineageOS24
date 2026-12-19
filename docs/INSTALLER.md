@@ -412,3 +412,84 @@ The safe, exact procedure is therefore:
    Power + Volume Down until black, release Volume Down,
    immediately Volume Up + Home + Power into recovery,
    then Reboot system now once to clear the flag.
+
+## Build 9: boot.img audit, forced orientation config
+
+Real-hardware report after build 8: same Download loop,
+AROMA orientation unchanged, suspicion on `boot.img`.
+Audit result, measured on the actual files:
+
+| Image | Size | SHA-256 |
+| --- | --- | --- |
+| Base beta3 `boot.img` | 6,567,936 | `7e912d574e346d349e0d5ab163547fd57234624218ca108ac200334b829045b2` |
+| Build 8 `boot.img` | 6,567,936 | `7e912d574e346d349e0d5ab163547fd57234624218ca108ac200334b829045b2` |
+| Build 6 TWRP `recovery.img` | 15,675,392 | `3b78111d9e3e598fdb60122952521156d1b5b495d4b5338198158282bc8aa926` |
+
+Base and build 8 boot images are byte-identical, not
+merely similar: same header v0 (page 2048, board
+`goyawifi`, same load addresses, same id), same kernel
+(5,117,705 bytes, SHA-256 `99270f81...b9b89e`, zImage
+5,094,280 plus appended DTB 23,425, DTB SHA-256
+`97459e7a...b9555`), same Magisk ramdisk (1,445,932
+bytes, XZ, SHA-256 `13ed0667...aa000`), same cmdline
+(`quiet loglevel=0 ... androidboot.hardware=pxa988 ...
+androidboot.selinux=permissive`), zero tail bytes beyond
+the padded image end, and no `SEANDROID` trailer in
+either file. The TWRP image differs where a recovery
+should (own kernel 5,292,226 with DTB 23,370, own
+ramdisk 10,377,280, verbose cmdline) and matches where
+the bootloader cares (header v0, page 2048, board
+`goyawifi`, same addresses, no Samsung trailer either).
+The installer writes boot with the exact Edify call the
+base OTA uses,
+`package_extract_file("boot.img", "/dev/block/by-name/KERNEL")`
+(KERNEL is mmcblk0p10), same size written, same ignored
+return value, same possible tail of an older larger
+image beyond 6,567,936 bytes, which the bootloader
+ignores because it reads the header sizes. Conclusion:
+the Download loop is not a boot.img difference; if the
+base boots with this image, the image itself is not the
+variable. What differs from a base install is the system
+image, the /data writes, and the sticky PMIC flag state.
+
+Two points had never been proven on hardware, and build 9
+closes both instead of repeating the same package:
+
+1. Bytes on the partition. Edify ignores the
+   `package_extract_file` return value, so a short or
+   failed KERNEL write would reboot unexplained. The
+   updater now runs `install/bin/t110-verify-boot.sh`
+   right after the boot write: it reads back exactly
+   6,567,936 bytes (3207 x 2048) from KERNEL and
+   compares SHA-256 with the base image hash, aborting
+   with E3006 on mismatch. A successful install now
+   proves the partition holds the base boot image.
+2. Orientation config reaching the engine. The launcher
+   preserved preferences and wrote only the first
+   `.aroma-next.conf` candidate it could open, then
+   returned. In the base recovery ramdisk `/sdcard` is a
+   plain directory (mode 0777), not a mount, so that
+   first write can succeed into ramdisk, then be hidden
+   by a later mount over /sdcard, exposing the old
+   persisted config underneath; and a stale config in
+   `/data/media/0` or `/data/adb` was never touched when
+   the /sdcard write succeeded first. The engine loads
+   the first existing candidate, so one stale file with
+   the old rotation wins and the wizard looks unchanged.
+   The build 9 launcher unlinks every candidate, writes
+   a fresh `touch_rot=90`-only config to every candidate
+   that opens, verifies each by reading it back, and
+   reports `AROMA orientation touch_rot=90 forced in N
+   config location(s)` on the recovery screen before the
+   engine starts. If that line shows 0, no config could
+   be written anywhere and the engine default applies;
+   that is now visible instead of silent.
+
+Build 9 payload is otherwise build 8: no `recovery.img`,
+no RECOVERY/PARAM//misc/BCB write, base boot image
+byte-identical, two whole-file signed variants, same
+PMIC procedure (Reboot system now once after install,
+never software reboot to recovery/download). Awaiting
+real-hardware test: expected first signs are the forced
+count line, the wizard upright at 90 degrees, and the
+boot partition verified line during install.

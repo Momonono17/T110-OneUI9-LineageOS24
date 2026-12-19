@@ -20,6 +20,7 @@ unless stated otherwise.
 | 6 | 2026-12-19 | TWRP recovery switch: flashable ZIP writing the unmodified samsung-goya TWRP 3.7.0 image (release `twrp-goyawifi-16`, SHA-256 `3b78111d...aa926`, 15,675,392 bytes, fits the 16 MiB RECOVERY partition) to `mmcblk0p9` from the current recovery, nothing else touched, no auto-reboot (sticky PMIC recovery flag). Two signature variants as usual. See `docs/RECOVERY.md`. Awaiting first real-hardware launch. | `bcc66acda0efc711954236e4c39d827b197604eada7c421c7694de939dd59049` |
 | 7 | 2026-12-19 | ROM Download-loop and touch audit build. AROMA ZIP ships no `recovery.img` and writes no RECOVERY, PARAM, /misc or BCB: SYSTEM, base boot image byte-identical to KERNEL, and /data only; installed recovery (TWRP from build 6, or LineageOS Recovery) is kept. ROM builds must not flash a recovery image again. Sticky PMIC flag documented: software reboot to recovery can loop recovery/Download, recovery entry is hardware keys only. Touch kept at `touch_rot=270` (device primary orientation 270; 90 would be upside-down portrait), with the honest uncertainty that stock ANI scales the portrait 600x1024 Zinitix sensor to the landscape 1024x600 framebuffer before rotating, transposing axes, and exposes no persisted swap/flip or working calibration; volume keys remain reliable navigation. Awaiting real-hardware test. | `8fceba0bf284c1654abf798415c7f0f3c21766016954b6d3287cc80c7bd34a5d` |
 | 8 | 2026-12-19 | AROMA orientation inverted on real hardware at `touch_rot=270` (everything upside down), so build 8 flips the launcher and wizard text to `touch_rot=90`, display and touch rotated together. Same payload as build 7 otherwise: no `recovery.img`, no RECOVERY/PARAM//misc/BCB write, base boot image byte-identical. PMIC flag attacked from the kernel source (`drivers/mfd/88pm800.c`): reboot cmd `recovery` writes `PM822_REBOOT_RECOVERY` (0x06) to register 0xef; a normal reboot (no cmd, or `recovery_done`) writes `PM822_BOOT_BY_RECOVERY_DONE` (0x0c) in the reboot notifier and clears the sticky flag; power off writes 0xa0 and does not clear it. Exact procedure, now also on the wizard done screen: after install choose **Reboot system now** in recovery once (normal reboot), do not power off first, never software reboot to recovery/download anywhere. T110 Settings source no longer offers software reboot to recovery/download (shipped APK in the current system image still has the old buttons until the next system rebuild; do not use them). Awaiting real-hardware test. | `ec91f23fc049e67fc2ab82a99db2575f40a8621322f7045c5ac3cb12928595ac` |
+| 9 | 2026-12-19 | Boot-image audit build. `boot.img` proven byte-identical to the base beta3 boot image (same SHA-256 `7e912d57...045b2`, header, kernel, appended DTB, Magisk ramdisk, cmdline, size, padding; no SEANDROID trailer in either), written with the exact Edify call the base OTA uses to the same KERNEL partition, so the Download loop is not a boot.img difference. Two unproven points closed: the updater now reads back the KERNEL partition after writing and aborts on SHA-256 mismatch (`install/bin/t110-verify-boot.sh`, E3006), and the launcher deletes every `.aroma-next.conf` candidate, writes a fresh `touch_rot=90` config to all of them, verifies by reading back and reports the count on the recovery screen (first-candidate-only writing let a stale persisted config win: `/sdcard` is a plain ramdisk directory in the base recovery, so that write can be hidden by a later mount). No `recovery.img`, no RECOVERY/PARAM//misc/BCB write. Awaiting real-hardware test. | `658fed90b736f914bad1a38f4723d10ca7944f25ace86ee8165d27a312b482e7` |
 
 Build 5 variants:
 
@@ -86,3 +87,25 @@ Build 8 variants:
 - `boot.img` in both: base boot image byte-identical,
   SHA-256
   `7e912d574e346d349e0d5ab163547fd57234624218ca108ac200334b829045b2`.
+
+Build 9 variants:
+
+- `t110-oneui9-build9-aroma.zip` — project key, for the
+  re-keyed recovery. 977,472,306 bytes, SHA-256
+  `658fed90b736f914bad1a38f4723d10ca7944f25ace86ee8165d27a312b482e7`.
+- `t110-oneui9-build9-aroma-losrecovery.zip` — public AOSP
+  testkey, for the base LineageOS Recovery (no authenticity
+  guarantee). 977,472,697 bytes, SHA-256
+  `e73b95786b771fc731ef79d98b1c5d0719886bf4243c0233accfe54800afda81`.
+- Signed regions byte-identical between variants:
+  `752f64657a70ee98be06703c10967e59dd760e68c3ecc1b54716076d97607662`.
+- No `recovery.img` entry in either variant; the updater
+  script contains no RECOVERY, PARAM, /misc or BCB write.
+- `boot.img` in both: base boot image byte-identical,
+  SHA-256
+  `7e912d574e346d349e0d5ab163547fd57234624218ca108ac200334b829045b2`,
+  read back from the KERNEL partition and SHA-256
+  verified during install (abort E3006 on mismatch).
+- Launcher deletes every `.aroma-next.conf` candidate
+  and forces `touch_rot=90` in all of them, reporting
+  the verified count on the recovery screen.
