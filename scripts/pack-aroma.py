@@ -4,8 +4,11 @@
 Structure (the classic AROMA layout, ANI engine):
 
   META-INF/com/google/android/update-binary
-      Launcher script fixing the wizard orientation to
-      portrait, then execing the engine below.
+      Static 32-bit ARM ELF launcher (installer/
+      aroma-launcher.c, scripts/build-aroma-launcher.sh):
+      fixes the wizard orientation to portrait, extracts
+      the engine below from this ZIP itself and execs it.
+      No shell, no external tools.
   META-INF/com/google/android/update-binary-engine
       AROMA-Next engine, armeabi-v7a static binary, fetched at
       build time from the official release and pinned by
@@ -42,7 +45,7 @@ compiled into the engine (g_touch_rot = 0) and only the
 persisted .aroma-next.conf or the Volume+ + Volume- combo
 changes it, and the compiled-in default lives in BSS, so
 there is no clean byte patch. Instead update-binary is a
-small launcher script (installer/aroma-update-binary.sh):
+small static ELF launcher (installer/aroma-launcher.c):
 it writes touch_rot=270 into the first persisted-conf
 candidate the engine loads, preserving other preferences,
 then extracts and execs the pinned official engine shipped
@@ -51,6 +54,16 @@ upright in logical 600x1024 portrait (home button at the
 bottom), display and touch rotated together, no button
 combo. If engine extraction fails, the launcher falls
 back to the text installer. See docs/INSTALLER.md.
+
+Real-hardware test, 2026-12-19, first launcher version:
+that launcher was a /system/bin/sh script extracting the
+engine with unzip. Signature verified (result 0), then
+"Error in /sideload/package.zip (status 1)", no wizard.
+Cause, proven from the base recovery ramdisk: its
+/system/bin/unzip is a symlink to ziptool, which is not
+shipped in the ramdisk, so both extractions failed and
+the script exited 1. The ELF launcher parses the ZIP
+central directory itself and needs no external tool.
 """
 import argparse
 import hashlib
@@ -143,6 +156,9 @@ def main():
     ap.add_argument("--aroma-template-zip", required=True,
                     help="official AROMA-Next-Installer.zip "
                          "release asset, pinned by SHA-256")
+    ap.add_argument("--launcher", required=True,
+                    help="static ARM ELF launcher built by "
+                         "scripts/build-aroma-launcher.sh")
     ap.add_argument("--installer-dir",
                     default=os.path.join(
                         os.path.dirname(os.path.abspath(__file__)),
@@ -168,7 +184,7 @@ def main():
             "default_rotation_deg_clockwise":
                 DEFAULT_ROTATION_DEG,
             "logical_resolution": "600x1024 portrait",
-            "mechanism": "launcher update-binary writes "
+            "mechanism": "ELF launcher update-binary writes "
                          "touch_rot into the first "
                          ".aroma-next.conf candidate "
                          "before execing the engine",
@@ -206,12 +222,24 @@ def main():
                               "note7", "theme.prop"), "rb").read()
     apply_script = open(os.path.join(
         args.installer_dir, "t110-aroma-apply.sh"), "rb").read()
-    launcher = open(os.path.join(
-        args.installer_dir,
-        "aroma-update-binary.sh"), "rb").read()
-    assert launcher.startswith(b"#!/system/bin/sh\n")
+    launcher = open(args.launcher, "rb").read()
+    check_elf_arm32(launcher)
+    # Static: no PT_INTERP program header.
+    phoff = struct.unpack("<I", launcher[28:32])[0]
+    phentsize = struct.unpack("<H", launcher[42:44])[0]
+    phnum = struct.unpack("<H", launcher[44:46])[0]
+    for i in range(phnum):
+        ptype = struct.unpack(
+            "<I", launcher[phoff + i * phentsize:
+                           phoff + i * phentsize + 4])[0]
+        assert ptype != 3, "launcher is not static (PT_INTERP)"
     assert (b"touch_rot=%d" % DEFAULT_ROTATION_DEG) in launcher
     assert b"update-binary-engine" in launcher
+    report["launcher"] = {
+        "size": len(launcher), "sha256": sha256(launcher),
+        "abi": "armeabi-v7a static ELF, no libc",
+        "source": "installer/aroma-launcher.c via "
+                  "scripts/build-aroma-launcher.sh"}
     updater = aroma_updater_script().encode()
 
     rom_path = os.path.join(args.out_dir,

@@ -1,0 +1,372 @@
+/*
+ * T110 AROMA launcher: static 32-bit ARM ELF, no libc,
+ * raw syscalls only. Installed in the ZIP as
+ * META-INF/com/google/android/update-binary.
+ *
+ * Why an ELF and not a shell script: the first version
+ * was a /system/bin/sh script extracting the engine with
+ * unzip. Real-hardware test 2026-12-19: signature
+ * verified (result 0), then "Error in
+ * /sideload/package.zip (status 1)" with no wizard.
+ * Inspection of the base recovery ramdisk showed why:
+ * /system/bin/unzip is a symlink to ziptool, and ziptool
+ * is not shipped in the ramdisk, so extraction failed
+ * for both the engine and the fallback and the script
+ * exited 1. This launcher needs no external tool: it
+ * parses the ZIP central directory itself and extracts
+ * the stored (uncompressed) engine entry.
+ *
+ * Jobs, in order:
+ *   1. Write touch_rot=270 into the first persisted
+ *      .aroma-next.conf candidate the AROMA-Next engine
+ *      loads (/sdcard, /data/media/0, /data/adb),
+ *      preserving other preferences. ANI has no
+ *      aroma-config key for the initial rotation; its
+ *      compiled-in default is the panel's native
+ *      1024x600 landscape, sideways in portrait. 270
+ *      degrees starts the wizard upright in logical
+ *      600x1024 portrait, display and touch together.
+ *   2. Extract update-binary-engine from this ZIP to
+ *      /tmp/aroma-engine, chmod 0755, exec it with the
+ *      exact arguments recovery passed (version, output
+ *      fd, ZIP path; sideload and SD-card paths both
+ *      arrive in argv[3]).
+ *   3. If extraction or exec fails, extract and exec
+ *      update-binary-installer (the text installer) so
+ *      the flash can still proceed.
+ *   4. Otherwise report on the recovery output fd and
+ *      exit 1.
+ *
+ * Build: scripts/build-aroma-launcher.sh
+ * (arm-linux-androideabi-gcc -nostdlib -static).
+ */
+
+typedef unsigned int u32;
+typedef unsigned short u16;
+typedef unsigned char u8;
+
+#define SYS_exit   1
+#define SYS_read   3
+#define SYS_write  4
+#define SYS_open   5
+#define SYS_close  6
+#define SYS_execve 11
+#define SYS_chmod  15
+#define SYS_lseek  19
+#define SYS_mkdir  39
+
+#define O_RDONLY 0
+#define O_WRONLY_CREAT_TRUNC 01101 /* O_WRONLY|O_CREAT|O_TRUNC */
+#define SEEK_SET 0
+#define SEEK_END 2
+
+static int sys3(int nr, int a, int b, int c)
+{
+    register int r0 __asm__("r0") = a;
+    register int r1 __asm__("r1") = b;
+    register int r2 __asm__("r2") = c;
+    register int r7 __asm__("r7") = nr;
+    __asm__ volatile("svc 0"
+                     : "+r"(r0)
+                     : "r"(r1), "r"(r2), "r"(r7)
+                     : "memory");
+    return r0;
+}
+
+static int xopen(const char *path, int flags, int mode)
+{ return sys3(SYS_open, (int)path, flags, mode); }
+static int xread(int fd, void *buf, int n)
+{ return sys3(SYS_read, fd, (int)buf, n); }
+static int xwrite(int fd, const void *buf, int n)
+{ return sys3(SYS_write, fd, (int)buf, n); }
+static int xclose(int fd) { return sys3(SYS_close, fd, 0, 0); }
+static int xlseek(int fd, int off, int whence)
+{ return sys3(SYS_lseek, fd, off, whence); }
+static int xchmod(const char *path, int mode)
+{ return sys3(SYS_chmod, (int)path, mode, 0); }
+static int xmkdir(const char *path, int mode)
+{ return sys3(SYS_mkdir, (int)path, mode, 0); }
+static int xexecve(const char *path, char **argv, char **envp)
+{ return sys3(SYS_execve, (int)path, (int)argv, (int)envp); }
+static void xexit(int code) { sys3(SYS_exit, code, 0, 0); }
+
+static int slen(const char *s)
+{
+    int n = 0;
+    while (s[n]) n++;
+    return n;
+}
+
+static int seq(const char *a, const char *b, int n)
+{
+    int i;
+    for (i = 0; i < n; i++)
+        if (a[i] != b[i]) return 0;
+    return 1;
+}
+
+/* Provided for compiler-generated calls. */
+void *memcpy(void *dst, const void *src, unsigned int n)
+{
+    u8 *d = dst;
+    const u8 *s = src;
+    while (n--) *d++ = *s++;
+    return dst;
+}
+void *memset(void *dst, int v, unsigned int n)
+{
+    u8 *d = dst;
+    while (n--) *d++ = (u8)v;
+    return dst;
+}
+
+static u16 rd16(const u8 *p)
+{ return (u16)(p[0] | (p[1] << 8)); }
+static u32 rd32(const u8 *p)
+{
+    return (u32)p[0] | ((u32)p[1] << 8) |
+           ((u32)p[2] << 16) | ((u32)p[3] << 24);
+}
+
+/* ---- orientation config ---- */
+
+static const char *conf_candidates[] = {
+    "/sdcard/.aroma-next.conf",
+    "/data/media/0/.aroma-next.conf",
+    "/data/adb/.aroma-next.conf",
+    0
+};
+
+static u8 conf_buf[8192];
+
+static void write_orientation(void)
+{
+    int kept = 0;
+    int i;
+    /* Keep existing preferences except stale touch_rot. */
+    for (i = 0; conf_candidates[i]; i++) {
+        int fd = xopen(conf_candidates[i], O_RDONLY, 0);
+        if (fd < 0) continue;
+        int n = xread(fd, conf_buf, (int)sizeof(conf_buf) - 32);
+        xclose(fd);
+        if (n > 0) {
+            int r = 0, w = 0;
+            while (r < n) {
+                int eol = r;
+                while (eol < n && conf_buf[eol] != '\n') eol++;
+                if (eol < n) eol++;
+                if (!seq((const char *)conf_buf + r,
+                         "touch_rot=", 10)) {
+                    int j;
+                    for (j = r; j < eol; j++)
+                        conf_buf[w++] = conf_buf[j];
+                }
+                r = eol;
+            }
+            kept = w;
+        }
+        break;
+    }
+    {
+        const char *line = "touch_rot=270\n";
+        int j;
+        for (j = 0; line[j]; j++)
+            conf_buf[kept++] = (u8)line[j];
+    }
+    xmkdir("/sdcard", 0755);
+    for (i = 0; conf_candidates[i]; i++) {
+        int fd = xopen(conf_candidates[i],
+                       O_WRONLY_CREAT_TRUNC, 0644);
+        if (fd < 0) continue;
+        int done = 0;
+        while (done < kept) {
+            int n = xwrite(fd, conf_buf + done, kept - done);
+            if (n <= 0) break;
+            done += n;
+        }
+        xclose(fd);
+        if (done == kept) return;
+    }
+}
+
+/* ---- ZIP extraction (stored entries only) ---- */
+
+static u8 io_buf[16384];
+static u8 tail_buf[70000];
+static u8 cd_buf[65536];
+
+/*
+ * Extract entry `name` from the ZIP at `zip_path` to
+ * `out_path`. Returns 0 on success. Works on whole-file
+ * signed ZIPs: the signature lives in the EOCD comment,
+ * the central directory is intact.
+ */
+static int extract_entry(const char *zip_path, const char *name,
+                         const char *out_path)
+{
+    int zfd = xopen(zip_path, O_RDONLY, 0);
+    if (zfd < 0) return -1;
+    int size = xlseek(zfd, 0, SEEK_END);
+    if (size < 22) { xclose(zfd); return -1; }
+    int tail = size < (int)sizeof(tail_buf)
+                   ? size : (int)sizeof(tail_buf);
+    if (xlseek(zfd, size - tail, SEEK_SET) < 0) {
+        xclose(zfd); return -1;
+    }
+    int got = 0;
+    while (got < tail) {
+        int n = xread(zfd, tail_buf + got, tail - got);
+        if (n <= 0) break;
+        got += n;
+    }
+    /* Find End Of Central Directory, scanning backwards. */
+    int eocd = -1;
+    int i;
+    for (i = got - 22; i >= 0; i--) {
+        if (tail_buf[i] == 'P' && tail_buf[i + 1] == 'K' &&
+            tail_buf[i + 2] == 5 && tail_buf[i + 3] == 6) {
+            eocd = i;
+            break;
+        }
+    }
+    if (eocd < 0) { xclose(zfd); return -1; }
+    u32 cd_size = rd32(tail_buf + eocd + 12);
+    u32 cd_off = rd32(tail_buf + eocd + 16);
+    if (cd_size > sizeof(cd_buf)) { xclose(zfd); return -1; }
+    if (xlseek(zfd, (int)cd_off, SEEK_SET) < 0) {
+        xclose(zfd); return -1;
+    }
+    got = 0;
+    while (got < (int)cd_size) {
+        int n = xread(zfd, cd_buf + got, (int)cd_size - got);
+        if (n <= 0) break;
+        got += n;
+    }
+    if (got < (int)cd_size) { xclose(zfd); return -1; }
+
+    int name_len = slen(name);
+    u32 pos = 0;
+    while (pos + 46 <= cd_size) {
+        const u8 *cd = cd_buf + pos;
+        if (!(cd[0] == 'P' && cd[1] == 'K' &&
+              cd[2] == 1 && cd[3] == 2))
+            break;
+        u16 method = rd16(cd + 10);
+        u32 comp_size = rd32(cd + 20);
+        u16 fn_len = rd16(cd + 28);
+        u16 extra_len = rd16(cd + 30);
+        u16 comment_len = rd16(cd + 32);
+        u32 local_off = rd32(cd + 42);
+        if (fn_len == name_len &&
+            seq((const char *)cd + 46, name, name_len)) {
+            if (method != 0) { xclose(zfd); return -1; }
+            /* Local header: name/extra lengths may differ. */
+            u8 lh[30];
+            if (xlseek(zfd, (int)local_off, SEEK_SET) < 0) {
+                xclose(zfd); return -1;
+            }
+            if (xread(zfd, lh, 30) != 30 ||
+                !(lh[0] == 'P' && lh[1] == 'K' &&
+                  lh[2] == 3 && lh[3] == 4)) {
+                xclose(zfd); return -1;
+            }
+            int data_off = (int)local_off + 30 +
+                           rd16(lh + 26) + rd16(lh + 28);
+            if (xlseek(zfd, data_off, SEEK_SET) < 0) {
+                xclose(zfd); return -1;
+            }
+            int ofd = xopen(out_path, O_WRONLY_CREAT_TRUNC, 0755);
+            if (ofd < 0) { xclose(zfd); return -1; }
+            u32 left = comp_size;
+            int ok = 1;
+            while (left > 0) {
+                int want = left < sizeof(io_buf)
+                               ? (int)left : (int)sizeof(io_buf);
+                int n = xread(zfd, io_buf, want);
+                if (n <= 0) { ok = 0; break; }
+                int done = 0;
+                while (done < n) {
+                    int w = xwrite(ofd, io_buf + done, n - done);
+                    if (w <= 0) { ok = 0; break; }
+                    done += w;
+                }
+                if (!ok) break;
+                left -= (u32)n;
+            }
+            xclose(ofd);
+            xclose(zfd);
+            if (!ok) return -1;
+            xchmod(out_path, 0755);
+            return 0;
+        }
+        pos += 46 + fn_len + extra_len + comment_len;
+    }
+    xclose(zfd);
+    return -1;
+}
+
+/* ---- main ---- */
+
+static int atoi_small(const char *s)
+{
+    int v = 0;
+    while (*s >= '0' && *s <= '9') {
+        v = v * 10 + (*s - '0');
+        s++;
+    }
+    return v;
+}
+
+static void report(int fd, const char *msg)
+{
+    if (fd <= 0) return;
+    xwrite(fd, "ui_print ", 9);
+    xwrite(fd, msg, slen(msg));
+    xwrite(fd, "\nui_print\n", 10);
+}
+
+int launcher_main(int argc, char **argv)
+{
+    if (argc < 4) return 1;
+    const char *zip_path = argv[3];
+    int out_fd = atoi_small(argv[2]);
+    char *empty_env[] = { 0 };
+
+    write_orientation();
+
+    if (extract_entry(zip_path,
+                      "META-INF/com/google/android/"
+                      "update-binary-engine",
+                      "/tmp/aroma-engine") == 0) {
+        char *engine_argv[] = {
+            "/tmp/aroma-engine", argv[1], argv[2], argv[3], 0
+        };
+        xexecve("/tmp/aroma-engine", engine_argv, empty_env);
+        report(out_fd, "AROMA engine failed to start, "
+                       "falling back to text installer.");
+    } else {
+        report(out_fd, "AROMA engine extraction failed, "
+                       "falling back to text installer.");
+    }
+
+    if (extract_entry(zip_path,
+                      "META-INF/com/google/android/"
+                      "update-binary-installer",
+                      "/tmp/aroma-installer") == 0) {
+        char *installer_argv[] = {
+            "/tmp/aroma-installer", argv[1], argv[2], argv[3], 0
+        };
+        xexecve("/tmp/aroma-installer", installer_argv,
+                empty_env);
+    }
+    report(out_fd, "Installer failed to start.");
+    return 1;
+}
+
+void _start(void)
+{
+    register int *sp __asm__("sp");
+    int argc = sp[0];
+    char **argv = (char **)(sp + 1);
+    xexit(launcher_main(argc, argv));
+}

@@ -14,9 +14,12 @@ fallback if the graphical engine shows nothing.
 
 Classic AROMA structure, exactly:
 
-- `META-INF/com/google/android/update-binary` — launcher
-  script fixing the wizard orientation to portrait, then
-  execing the engine below.
+- `META-INF/com/google/android/update-binary` — static
+  32-bit ARM ELF launcher (`installer/aroma-launcher.c`,
+  built by `scripts/build-aroma-launcher.sh`, no libc, raw
+  syscalls): fixes the wizard orientation to portrait,
+  extracts the engine below from the ZIP itself and execs
+  it. No shell, no external tools.
 - `META-INF/com/google/android/update-binary-engine` —
   AROMA-Next engine, armeabi-v7a static binary, fetched at
   build time from the official
@@ -84,8 +87,7 @@ Fixes applied after that test:
   persisted `.aroma-next.conf` or the Volume+ + Volume-
   combo changes it, and the compiled-in default lives in
   BSS so there is no clean byte patch. Instead
-  `update-binary` is now a small launcher script
-  (`installer/aroma-update-binary.sh`): before starting
+  `update-binary` is now a small launcher: before starting
   the engine it writes `touch_rot=270` into the first
   `.aroma-next.conf` candidate the engine loads
   (`/sdcard/`, then `/data/media/0/`, then `/data/adb/`),
@@ -102,11 +104,36 @@ Fixes applied after that test:
   This fixed-orientation build still needs its first
   real-hardware launch to confirm the portrait direction
   on the panel.
+- **Status 1 after signature verification, fixed.**
+  Real-hardware test, 2026-12-19: the fixed-orientation
+  ZIP installed from SD card verified fine ("Update
+  package verification took 102.4 s (result 0)"), then
+  "Installing update..." immediately failed with "Error
+  in /sideload/package.zip (status 1)", installation
+  aborted, no wizard. The launcher was then a
+  `/system/bin/sh` script extracting the engine with
+  `unzip`. The shebang was not the problem: the base
+  recovery ramdisk does ship `/system/bin/sh`. The
+  extraction tool was: the ramdisk's `/system/bin/unzip`
+  is a symlink to `ziptool`, and `ziptool` is not shipped
+  in the ramdisk (verified by listing the ramdisk cpio),
+  so engine and fallback extraction both failed and the
+  script exited 1. The launcher is now a static 32-bit
+  ARM ELF with no libc (`installer/aroma-launcher.c`,
+  raw syscalls, built by
+  `scripts/build-aroma-launcher.sh`): it writes the
+  orientation config, parses the ZIP central directory
+  itself, extracts the stored `update-binary-engine`
+  entry to `/tmp/aroma-engine`, and execs it with the
+  exact arguments recovery passed. On any failure it
+  extracts and execs `update-binary-installer` instead,
+  so the text installer is now a real in-ZIP fallback,
+  and it reports each failure on the recovery output fd
+  before exiting. This build still needs its first
+  real-hardware launch.
 
-With the engine as `update-binary` there is still no
-automatic text fallback inside the same ZIP. Rescue is the
-text variant ZIP, kept unchanged, plus the volume-key
-navigation above.
+Rescue remains the text variant ZIP, kept unchanged, plus
+the volume-key navigation above.
 
 ## What exists
 
