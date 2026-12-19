@@ -92,6 +92,23 @@ and what transfers to the SM-T110.
     access must remain (T110 Settings plus essential AOSP panels) so
     the device is never left without Wi-Fi/display/app settings.
     Bootloop risk is real until a real SM-T110 tests it.
+  - Integrated into the prototype 2026-12-19 (`docs/SETTINGS.md`):
+    fr/en resource trimming to about 60 MB, merged SystemUI +
+    Settings framework subset (1,917 classes), 70 debloat
+    components disabled, 231/246 priv-app permissions allowlisted,
+    re-signed testkey while the base is test-keys, overlaying the
+    base Settings at `system_ext/priv-app/Settings/Settings.apk`.
+    Still untested on hardware.
+- **Samsung SetupWizard: audited, not integrated yet**
+  (`docs/SETUPWIZARD.md`). Donor `SecSetupWizard` 9.0.36.1 is
+  small (13.6 MB) with only 11 external Samsung references, and
+  its account/Google wrappers show skip-on-absent evidence, but
+  the step sequence is CSC-driven with no CSC config in this ROM,
+  FRP/KME checks are present, and it would compete for HOME with
+  LineageSetupWizard and One UI Home on first boot. First-boot
+  critical and untestable here, so it waits for a device or
+  emulator boot of the current prototype; integration conditions
+  are listed in `docs/SETUPWIZARD.md`.
 
 Take LineageOS 24, extract its `system.img`, and modify it by adding
 the Samsung libraries, SystemUI, the launcher, and everything else

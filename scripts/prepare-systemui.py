@@ -262,8 +262,15 @@ def _rebuild_pool(strings, utf8):
     return bytes(out)
 
 
-def patch_manifest(data, library_names, disable_patterns):
+def patch_manifest(data, library_names, disable_patterns,
+                   match_substrings=False):
     """Add uses-library entries; disable debloat components.
+
+    Disable patterns match component name prefixes by default, or
+    case-insensitive substrings when match_substrings is set (the
+    Settings debloat list needs substring matching). Providers and
+    activity aliases are disabled the same way as activities,
+    services and receivers.
 
     Returns (patched_bytes, disabled_component_names,
     requested_permissions).
@@ -335,8 +342,11 @@ def patch_manifest(data, library_names, disable_patterns):
                 comp_name = strings[raw]
         if element.startswith("uses-permission") and comp_name:
             permissions.append(comp_name)
-        if element in ("service", "receiver", "activity") and comp_name \
-                and comp_name.startswith(disable_patterns):
+        if element in ("service", "receiver", "activity", "provider",
+                       "activity-alias") and comp_name and (
+                any(p in comp_name.lower() for p in disable_patterns)
+                if match_substrings
+                else comp_name.startswith(disable_patterns)):
             disabled.append(comp_name)
             enabled = [a for a in attrs if a[2] == enabled_attr]
             if enabled:
