@@ -1,0 +1,15 @@
+# Verbose boot log capture (docs/BOOTLOG.md).
+# Starts at post-fs-data so SystemUI/Settings/SetupWizard
+# crashes land in /sdcard/t110-boot-logcat.txt, readable and
+# sendable from the tablet with no PC. Oneshot background
+# service: it never blocks boot and stops itself after
+# boot completes or 20 minutes at the latest.
+service t110-bootlog /system/bin/sh /system/bin/t110-bootlog.sh
+    class late_start
+    user root
+    group root log readproc
+    oneshot
+    disabled
+
+on post-fs-data
+    start t110-bootlog

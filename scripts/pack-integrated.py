@@ -98,6 +98,12 @@ def main():
                          "post-fs-data.d and service.d")
     ap.add_argument("--key-dir", required=True)
     ap.add_argument("--out-dir", required=True)
+    ap.add_argument("--verbose-boot", action="store_true",
+                    help="OpenCore-style verbose kernel console: "
+                         "drop quiet, loglevel=7, cursor on. "
+                         "Kernel and Magisk ramdisk stay "
+                         "byte-identical; only the boot image "
+                         "cmdline changes.")
     args = ap.parse_args()
     os.makedirs(args.out_dir, exist_ok=True)
     pp = load_pack_module()
@@ -108,14 +114,28 @@ def main():
     report["cert_sha256"] = pp.sha256(cert_der)
     base = zipfile.ZipFile(args.base_zip)
 
-    # Boot: base image byte-identical (base kernel + Magisk).
+    # Boot: base kernel + Magisk ramdisk byte-identical. With
+    # --verbose-boot only the cmdline changes (docs/BOOTLOG.md).
     boot = base.read("boot.img")
     kernel, ramdisk, cmdline, addrs, name = pp.parse_boot(boot)
     entries = pp.cpio_entries(lzma.decompress(ramdisk))
     names = [e[0] for e in entries]
     assert ".backup/.magisk" in names
+    if args.verbose_boot:
+        verbose = (cmdline.replace(b"quiet ", b"")
+                   .replace(b"loglevel=0", b"loglevel=7")
+                   .replace(b"vt.global_cursor_default=0",
+                            b"vt.global_cursor_default=1"))
+        assert b"quiet" not in verbose and b"loglevel=7" in verbose
+        boot = pp.pack_boot(kernel, ramdisk, verbose, addrs,
+                            name=name)
+        report["verbose_boot"] = verbose.decode()
     report["boot"] = {"size": len(boot), "sha256": pp.sha256(boot),
-                      "source": "base boot image, byte-identical"}
+                      "source": "base kernel and Magisk ramdisk, "
+                                "byte-identical"
+                                + ("; verbose cmdline"
+                                   if args.verbose_boot else
+                                   "; base image byte-identical")}
     with open(os.path.join(args.out_dir, "boot-t110-oneui9.img"),
               "wb") as fh:
         fh.write(boot)

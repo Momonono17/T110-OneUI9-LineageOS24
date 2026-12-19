@@ -273,6 +273,30 @@ public class MainActivity extends Activity {
                         "pointer_location", 0) == 1,
                 (v, on) -> Settings.System.putInt(getContentResolver(),
                         "pointer_location", on ? 1 : 0));
+        // ADB over Wi-Fi on fixed port 5555, enabled early at
+        // boot by t110-bootlog for testing (docs/BOOTLOG.md).
+        // Open on the local network: test use only.
+        addSwitch(dev, t("ADB over Wi-Fi (port 5555)",
+                        "ADB en Wi-Fi (port 5555)"),
+                t("Open on the local network, test use only. "
+                  + "Address in /sdcard/t110-adb-wifi.txt",
+                  "Ouvert sur le réseau local, test uniquement. "
+                  + "Adresse dans /sdcard/t110-adb-wifi.txt"),
+                !"0".equals(prop("persist.t110.adb_wifi")),
+                (v, on) -> {
+                    String cmd = on
+                        ? "setprop persist.t110.adb_wifi 1; "
+                          + "setprop service.adb.tcp.port 5555; "
+                          + "stop adbd; start adbd"
+                        : "setprop persist.t110.adb_wifi 0; "
+                          + "setprop service.adb.tcp.port -1; "
+                          + "stop adbd; start adbd";
+                    if (!rootShell(cmd)) {
+                        toast(t("Root command failed",
+                                "Commande root échouée"));
+                        ((Switch) v).setChecked(!on);
+                    }
+                });
 
         root.addView(section(t("Not available yet",
                 "Pas encore disponible")));

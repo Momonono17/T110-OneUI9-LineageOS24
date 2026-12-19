@@ -209,6 +209,18 @@ def main():
     # --- boot animation: Samsung portrait over LineageOS ---
     put(args.bootanimation, "system/product/media/bootanimation.zip")
 
+    # --- verbose boot log capture (docs/BOOTLOG.md) ---
+    # init service + script shipped in the image itself, so a
+    # factory reset cannot remove it and no module is involved.
+    script_dir = os.path.dirname(os.path.abspath(__file__))
+    put(os.path.join(script_dir, "t110-bootlog.sh"),
+        "system/bin/t110-bootlog.sh")
+    os.chmod(os.path.join(rootfs, "system/bin/t110-bootlog.sh"),
+             0o755)
+    put(os.path.join(script_dir, "t110-bootlog.rc"),
+        "system/etc/init/t110-bootlog.rc")
+    report["bootlog"] = "/sdcard/t110-boot-logcat.txt"
+
     # --- adblock hosts, disabled by default ---
     if args.adblock_hosts:
         put(args.adblock_hosts, "system/etc/hosts.off")
