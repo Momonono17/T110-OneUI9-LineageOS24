@@ -10,8 +10,9 @@
  *
  * Written for this project; not copied from the S3 port patch.
  * Credit and consult the S3 port authors before reusing their
- * code. Draft: not yet compiled against the goyawifi-24.0 kernel
- * tree, untested on hardware.
+ * code. Hook interface and instruction presentation verified
+ * against the goyawifi-24.0 kernel tree (6cf086533) on
+ * 2026-12-19; still not compiled, untested on hardware.
  *
  * Semantics follow the ARM architecture definition:
  *  - division by zero returns 0 (no trap);
@@ -27,15 +28,18 @@
  * Thumb-2 encodings (32-bit, two halfwords):
  *   SDIV: 1111 1011 1001 Rn | 1111 Rd 1111 Rm
  *   UDIV: 1111 1011 1011 Rn | 1111 Rd 1111 Rm
- * The undef handler presents the instruction with the first
- * halfword in the low 16 bits on little-endian, matching the
- * convention used by existing Thumb undef hooks (e.g. kprobes /
- * VFP handlers): verify against the target tree before use.
+ * Verified against the target tree: do_undefinstr() in
+ * arch/arm/kernel/traps.c composes a wide Thumb instruction as
+ * __opcode_thumb32_compose(first, second), i.e. the first
+ * halfword in the high 16 bits (arch/arm/include/asm/opcodes.h).
+ * Example: "sdiv r0, r1, r2" assembles to halfwords FB91 F0F2
+ * and reaches the hook as 0xFB91F0F2. An earlier draft of this
+ * file assumed the opposite order and its masks never matched.
  */
-#define THUMB_SDIV_MASK	0xf0f0fbf0
-#define THUMB_SDIV_VAL	0xf0f0fb90
-#define THUMB_UDIV_MASK	0xf0f0fbf0
-#define THUMB_UDIV_VAL	0xf0f0fbb0
+#define THUMB_SDIV_MASK	0xfff0f0f0
+#define THUMB_SDIV_VAL	0xfb90f0f0
+#define THUMB_UDIV_MASK	0xfff0f0f0
+#define THUMB_UDIV_VAL	0xfbb0f0f0
 
 /*
  * ARM-state encodings:
@@ -103,11 +107,10 @@ static int do_div_hook(struct pt_regs *regs, unsigned int instr,
 		*dst = m ? (n / m) : 0;
 	}
 
-	/* Advance past the emulated instruction. The undef handler
-	 * convention in arch/arm is that the hook adjusts
-	 * regs->ARM_pc itself; verify against the target tree
-	 * (some handlers pre-advance). Thumb-2 division is 4 bytes,
-	 * ARM-state is 4 bytes.
+	/* Advance past the emulated instruction: do_undefinstr()
+	 * does not pre-advance PC, and existing hooks such as
+	 * swp_emulate.c adjust regs->ARM_pc themselves. Both
+	 * Thumb-2 and ARM-state division are 4 bytes here.
 	 */
 	regs->ARM_pc += 4;
 	return 0;
@@ -134,24 +137,32 @@ static int arm_udiv_hook(struct pt_regs *regs, unsigned int instr)
 }
 
 static struct undef_hook thumb_sdiv = {
+	.cpsr_mask	= PSR_T_BIT,
+	.cpsr_val	= PSR_T_BIT,
 	.instr_mask	= THUMB_SDIV_MASK,
 	.instr_val	= THUMB_SDIV_VAL,
 	.fn		= thumb_sdiv_hook,
 };
 
 static struct undef_hook thumb_udiv = {
+	.cpsr_mask	= PSR_T_BIT,
+	.cpsr_val	= PSR_T_BIT,
 	.instr_mask	= THUMB_UDIV_MASK,
 	.instr_val	= THUMB_UDIV_VAL,
 	.fn		= thumb_udiv_hook,
 };
 
 static struct undef_hook arm_sdiv = {
+	.cpsr_mask	= PSR_T_BIT,
+	.cpsr_val	= 0,
 	.instr_mask	= ARM_SDIV_MASK,
 	.instr_val	= ARM_SDIV_VAL,
 	.fn		= arm_sdiv_hook,
 };
 
 static struct undef_hook arm_udiv = {
+	.cpsr_mask	= PSR_T_BIT,
+	.cpsr_val	= 0,
 	.instr_mask	= ARM_UDIV_MASK,
 	.instr_val	= ARM_UDIV_VAL,
 	.fn		= arm_udiv_hook,
