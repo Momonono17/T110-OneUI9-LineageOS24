@@ -35,21 +35,40 @@ normal use. There is no non-rooted variant.
 Inspired by the UN1CA Settings toggles, adapted to LineageOS 24 and
 1 GB of RAM. A lightweight system app, no permanent service.
 
-Realistic candidates on our base:
+Built 2026-12-19 (`t110-settings/`, one Java activity, programmatic
+One UI style cards, French/English, no background service, APK
+about 21 KB): every switch is real, through
+`Settings.System/Secure/Global`, a public manager API, or the
+mandatory Magisk root. Shipped in the prototype module as a
+priv-app with a `WRITE_SECURE_SETTINGS` allowlist, testkey-signed
+while the base is test-keys. Untested on hardware.
+
+Real toggles and actions:
+
+- Dark theme (system night mode)
+- Animation speed (window/transition/animator scales)
+- Font size, screen timeout, auto-rotate, stay awake while charging
+- Touch sounds, haptic feedback
+- Adblock: AdAway hosts list shipped disabled in the module,
+  toggled from T110 Settings by renaming `hosts.off` to `hosts`
+  inside the module (root) and rebooting; no VPN, no service
+- Extended power menu: reboot, recovery, download mode, power off
+  (root, with confirmation)
+- Fallback panel that does not depend on Samsung Settings: Wi-Fi,
+  Bluetooth, airplane mode, brightness, media volume, app list
+- Developer: show touches, pointer location
+- About: model, Android, One UI property, build, kernel, RAM,
+  storage, Magisk version and root check
+
+Listed in the app as unavailable, no fake switch, because they need
+a SystemUI/framework patch or hurt the 1 GB RAM budget:
 
 - Network speed in the status bar
-- Quick panel blur: toggleable, **off by default** for RAM and the
-  Vivante GPU
-- Launcher / system animation speed
-- Screenshots in "secure" apps (toggle)
-- Screenshot detection by apps (toggle)
-- Allow app downgrade (toggle)
-- Allow installing apps with an old targetSdk (toggle)
-- Hide developer options from apps (toggle)
-- Custom fonts
-- Extended power menu: reboot to recovery / download mode
 - Double-tap to turn the screen off, status bar gestures
-- One UI 9 light/dark theme, icons, sounds, S23 wallpaper
+- Quick panel blur (**off** for RAM and the Vivante GPU)
+- Screenshots in "secure" apps, screenshot detection by apps
+- Allow app downgrade, allow old targetSdk installs
+- Hide developer options from apps, custom fonts
 
 Excluded, incompatible with the hardware or the debloat policy:
 

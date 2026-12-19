@@ -21,7 +21,12 @@ What this does, honestly:
   allowlist; with --settings-dir the prepared Samsung Settings
   from scripts/prepare-settings.py likewise overlays the base
   Settings at system_ext/priv-app/Settings/Settings.apk, and its
-  merged framework subset jar replaces the SystemUI-only one).
+  merged framework subset jar replaces the SystemUI-only one;
+  with --t110-settings our own T110 Settings APK from
+  scripts/build-t110-settings.sh in priv-app with its allowlist,
+  and with --adblock-hosts an AdAway hosts list shipped disabled
+  as system/etc/hosts.off, toggled from T110 Settings by renaming
+  it inside the module and rebooting).
   /system is EROFS
   read-only, so files cannot be copied into it from recovery; the
   module magic-mounts them over /system at boot instead. Root is
@@ -305,6 +310,12 @@ def main():
     ap.add_argument("--settings-dir",
                     help="prepared Samsung Settings directory from "
                          "scripts/prepare-settings.py")
+    ap.add_argument("--t110-settings",
+                    help="T110Settings.apk from "
+                         "scripts/build-t110-settings.sh")
+    ap.add_argument("--adblock-hosts",
+                    help="AdAway hosts list, shipped disabled as "
+                         "hosts.off and toggled from T110 Settings")
     ap.add_argument("--bootanimation",
                     help="Samsung-style portrait bootanimation.zip "
                          "from scripts/make-bootanimation.py")
@@ -504,6 +515,32 @@ def main():
                            "privapp-permissions-com.android.settings.xml",
                            allowlist)
                 report["settings"] = settings_report
+        if args.t110_settings:
+            apk = open(args.t110_settings, "rb").read()
+            z.writestr("system/priv-app/T110Settings/T110Settings.apk",
+                       apk)
+            z.writestr(
+                "system/etc/permissions/"
+                "privapp-permissions-org.t110.settings.xml",
+                '<?xml version="1.0" encoding="utf-8"?>\n'
+                "<permissions>\n"
+                '    <privapp-permissions package="org.t110.settings">\n'
+                '        <permission '
+                'name="android.permission.WRITE_SECURE_SETTINGS"/>\n'
+                "    </privapp-permissions>\n"
+                "</permissions>\n")
+            report["t110_settings"] = {"size": len(apk),
+                                       "sha256": sha256(apk)}
+        if args.adblock_hosts:
+            hosts = open(args.adblock_hosts, "rb").read()
+            assert b"127.0.0.1" in hosts, "not a hosts list"
+            # Disabled by default: magic-mount only picks up
+            # system/etc/hosts, T110 Settings renames this file
+            # inside the module (root) and asks for a reboot.
+            z.writestr("system/etc/hosts.off", hosts)
+            report["adblock_hosts"] = {"size": len(hosts),
+                                       "sha256": sha256(hosts),
+                                       "default": "off"}
         z.writestr("system/priv-app/OneUIHome/OneUIHome.apk", launcher)
         z.writestr("system/app/MagiskManager/Magisk.apk", magisk_apk)
         for name, data in libs.items():

@@ -91,7 +91,13 @@ and what transfers to the SM-T110.
   - Plan B: if Samsung Settings refuses to start, a minimal settings
     access must remain (T110 Settings plus essential AOSP panels) so
     the device is never left without Wi-Fi/display/app settings.
-    Bootloop risk is real until a real SM-T110 tests it.
+    Bootloop risk is real until a real SM-T110 tests it. T110
+    Settings itself was built 2026-12-19 (`t110-settings/`, about
+    21 KB APK, real toggles only, fallback Wi-Fi/Bluetooth/
+    brightness/volume panel, adblock hosts toggle, extended power
+    menu) and ships in the prototype module as a priv-app; the
+    options that need a SystemUI/framework patch are listed in the
+    app as unavailable. Still untested on hardware.
   - Integrated into the prototype 2026-12-19 (`docs/SETTINGS.md`):
     fr/en resource trimming to about 60 MB, merged SystemUI +
     Settings framework subset (1,917 classes), 70 debloat
