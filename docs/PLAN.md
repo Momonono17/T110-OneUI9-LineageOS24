@@ -220,3 +220,12 @@ Redesign, everything integrated, no separate theme, no module:
   file_contexts (base boots permissive), known file capabilities
   restored for ping/run-as only. SecSetupWizard remains
   first-boot critical: CSC-driven steps are unknown on this ROM.
+
+Download-mode bootloop (2026-12-19): after the verbose/AROMA
+install the tablet looped into Download mode. The shipped boot
+image differed from the base beta3 boot image only in the
+verbose cmdline; kernel, ramdisk, header and id were identical.
+The verbose cmdline is abandoned and every variant is re-packed
+with the base boot image byte-identical. Cause not proven; if
+the loop persists, bisect recovery image and PARAM boot-mode
+flag next. See kernel/README.md.

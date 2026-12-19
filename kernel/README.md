@@ -102,3 +102,23 @@ claim. Extend emulation coverage (VFPv4 `vrint*`, half-float)
 only as the instruction census demands (`docs/LIBRARIES.md`),
 and profile: every emulated instruction costs an
 undefined-instruction fault.
+
+## Download-mode bootloop after verbose cmdline (2026-12-19)
+
+After the integrated/verbose/AROMA install, the tablet looped
+into Download mode. Byte comparison of the shipped boot image
+against the base beta3 boot image: identical size (6,567,936),
+identical kernel and Magisk ramdisk hashes, identical header
+fields, offsets and image id. The only difference was the
+verbose cmdline (`quiet` dropped, `loglevel=7`, cursor on).
+No other boot-image difference exists to blame.
+
+Fix: the verbose cmdline is abandoned. All variants are
+re-packed with the base boot image byte-identical
+(SHA-256 `7e912d574e346d349e0d5ab163547fd57234624218ca108ac200334b829045b2`).
+Verbose logging stays in the bootlog capture service only.
+Whether the cmdline alone caused the Download loop is not
+proven; it is the only boot-image variable, so it is removed
+first. If the loop persists with the byte-identical base boot,
+the cause is elsewhere (recovery image, PARAM boot-mode flag,
+or a stuck key) and must be bisected next.
