@@ -1,0 +1,168 @@
+# TWRP recovery for goyawifi (SM-T110)
+
+Decision: stop fighting the LineageOS Recovery (no backup, no
+image flashing, whole-file signature mandatory, AROMA touch axes
+rotated) and move to TWRP, delivered as a flashable ZIP from the
+current recovery. No PC, no Odin, no Heimdall needed for the
+switch itself.
+
+## What ships, honestly
+
+The recovery image is **not compiled here**. It is the unmodified
+TWRP 3.7.0 build published by the samsung-goya project, which
+maintains a dedicated device tree for this exact tablet:
+
+- Device tree: `samsung-goya/twrp_device_samsung_goyawifi`,
+  manifest branch `twrp-11`, device tree commit
+  `2e4b6927340710ccf24c11d89da1fef35c7ec4e9`.
+- Kernel source: `samsung-goya/android_kernel_samsung_goyawifi`
+  (Linux 4.19 LTS port, prebuilt zImage + DTB in the tree).
+- Release: `twrp-goyawifi-16` (2026-11-22), asset
+  `twrp-goyawifi.img`, 15,675,392 bytes, SHA-256
+  `3b78111d9e3e598fdb60122952521156d1b5b495d4b5338198158282bc8aa926`,
+  matching the digest published by GitHub.
+- Credits: samsung-goya team. Their XDA thread documents the
+  build, f2fs support and the sticky recovery flag below.
+
+Rebuilding TWRP from the full `twrp-11` manifest just to rebrand
+it was rejected: a multi-gigabyte manifest sync and a long build
+to produce a binary that would then be *less* tested than the
+upstream one, on the only tablet available. The image therefore
+ships byte-identical to upstream, pinned by SHA-256 in
+`scripts/pack-twrp.py` and fetched at pack time, never committed.
+
+What this project adds is the delivery vehicle: a small
+whole-file signed ZIP (build 6, see `docs/BUILDS.md`) flashable
+from the current recovery, in the usual two signature variants
+(project key for the re-keyed recovery, public AOSP testkey for
+the base LineageOS Recovery). Its edify script checks
+`ro.product.device == goyawifi`, writes the image to the
+RECOVERY partition and touches nothing else: boot, system and
+data are unchanged. It deliberately does not reboot (see the
+sticky flag below).
+
+## Verified image facts
+
+Checked locally against the downloaded asset and the device
+tree, not taken on faith:
+
+- Android boot image v0, page size 2048, name `goyawifi`,
+  kernel load address `0x10008000`, ramdisk `0x11000000` —
+  same layout as the base LineageOS 24 boot/recovery images.
+- Kernel 5,292,226 bytes (ARM zImage, Linux 4.19), ramdisk
+  10,377,280 bytes (XZ cpio). Total 15,675,392 bytes, inside
+  the 16 MiB RECOVERY partition (`mmcblk0p9`) with about
+  1.1 MB to spare.
+- Ramdisk contains the TWRP binary, `twres/portrait.xml`,
+  French language file (`twres/languages/fr.xml`), f2fs/exFAT/
+  NTFS support, crypto, repack tools, and the goyawifi init
+  script creating the legacy by-name symlinks.
+- Display/touch configuration from the device tree:
+  `TW_THEME := portrait_mdpi`, `TW_ROTATION := 270`,
+  `TARGET_RECOVERY_DEFAULT_ROTATION := ROTATION_LEFT`,
+  brightness via `/sys/class/backlight/vx5b3d-backlight`.
+  The 270-degree rotation matches the portrait panel; this is
+  the same rotation the AROMA wizard needed, handled here by
+  the recovery itself instead of a launcher hack.
+- Default language is English; French is selectable in
+  Settings and persists in `/data/media/TWRP/.twrps`.
+
+## Partitions (verified table, mmcblk0)
+
+| Partition | Device | Size | In TWRP |
+| --- | --- | --- | --- |
+| EFS | `mmcblk0p4` | 20 MiB | backup |
+| PARAM | `mmcblk0p8` | 16 MiB | backup |
+| RECOVERY | `mmcblk0p9` | 16 MiB | backup, flash image |
+| KERNEL (boot) | `mmcblk0p10` | 16 MiB | backup, flash image |
+| CACHE | `mmcblk0p14` | 344 MiB | backup, wipe |
+| SYSTEM | `mmcblk0p15` | 1485 MiB | backup, wipe, flash image |
+| USER (data) | `mmcblk0p16` | 5130 MiB | f2fs, backup, wipe |
+| MicroSD | `mmcblk1p1` | card | storage, removable |
+| USB OTG | `sda1` | device | storage, removable |
+
+Note: `/system` is declared ext4 in the TWRP fstab while the
+LineageOS 24 base mounts it as EROFS. File-level System backup
+may therefore fail or be incomplete; use **System Image**
+(raw `emmc` entry) for a faithful backup. Data is f2fs, which
+this TWRP supports natively (older TWRP builds did not).
+
+## Expected functions
+
+- Backup/restore: Boot, Recovery, System Image, Data, Cache,
+  EFS, Param, to internal storage, MicroSD or USB OTG.
+- Install ZIPs (signature verification off by default, can be
+  re-enabled in Settings) and flash `.img` to Boot/Recovery/
+  System Image.
+- Wipe: factory reset, advanced wipe, format data.
+- Mount: MicroSD, USB OTG, MTP and ADB in recovery.
+- AROMA installers run under TWRP's own framebuffer/touch
+  handling; the wizard no longer depends on the LineageOS
+  Recovery minui stack.
+
+## The sticky recovery flag (Download loops)
+
+Upstream documents a bootloader quirk on this tablet: rebooting
+into recovery *from the OS* sets `PM822_REBOOT_RECOVERY` in the
+PMIC, and S-BOOT treats it as sticky — the tablet then boots
+only into recovery (or falls to Download) until
+`PM822_BOOT_BY_RECOVERY_DONE` clears it. Entering recovery with
+the hardware keys is not affected.
+
+Rules that follow:
+
+- Always enter recovery with **Volume Up + Home + Power** from
+  a powered-off state.
+- Never use "Reboot to recovery" from Android, Magisk or an
+  installer script on this tablet.
+- The build 6 ZIP does not reboot at the end, on purpose.
+- If trapped in Download: unplug USB, hold Power + Volume Down
+  until the screen goes black, then immediately
+  Volume Up + Home + Power.
+
+This flag is also a prime suspect for the Download-mode loops
+seen after recent builds, alongside the recovery image the
+ROM installer used to flash at the end of installation. With
+TWRP in place, ROM builds must stop flashing a recovery image
+altogether.
+
+## Installing build 6 (no PC)
+
+1. Copy the build 6 ZIP matching the currently installed
+   recovery to the MicroSD card (project-key variant for the
+   re-keyed recovery, `-losrecovery` variant for the base
+   LineageOS Recovery).
+2. Power off. Enter recovery with Volume Up + Home + Power.
+3. Apply update, choose the ZIP from the SD card. Signature
+   verification takes about 100 seconds on this hardware;
+   the write itself is a few seconds.
+4. When it finishes, power off completely (do not reboot to
+   recovery from the menu if it offers a software path).
+5. Enter recovery again with Volume Up + Home + Power: TWRP
+   should appear, portrait, touch aligned.
+6. First thing in TWRP: Backup Boot + Recovery + System Image
+   + Data + EFS to the MicroSD card, before flashing anything
+   else. That backup is the rescue path that never existed
+   under LineageOS Recovery.
+
+If TWRP does not appear and the tablet falls back to Download,
+nothing is lost: boot, system and data were not touched, and
+the previous recovery ZIP or a stock firmware via Odin/Heimdall
+remains the fallback. That fallback does need a PC.
+
+## Risks, honestly
+
+- This exact image has not yet booted on the test tablet in
+  this project; upstream reports it working on SM-T110 and
+  users confirm Odin installs, but first launch here is still
+  a first launch.
+- The ZIP write path (`package_extract_file` to
+  `/dev/block/mmcblk0p9` from LineageOS Recovery) is the same
+  mechanism the ROM installer already used for the re-keyed
+  recovery, but with a larger image (15.7 MB vs 12.5 MB).
+- TWRP does not verify ZIP signatures by default: convenience
+  and risk in one. Keep the SD card trusted.
+- Encrypted data: crypto support is compiled in, but the
+  LineageOS 24 base data setup has not been tested against
+  TWRP decryption. If Data cannot be decrypted/mounted, back
+  up what is reachable and report before wiping anything.

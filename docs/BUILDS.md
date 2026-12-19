@@ -17,6 +17,7 @@ unless stated otherwise.
 | 3 | 2026-12-19 | Portrait orientation fixed by default via a shell-script launcher writing `touch_rot=270`. Real-hardware test: signature OK, then status 1, no wizard; the recovery ramdisk has no working `unzip` (symlink to missing `ziptool`). Verbose boot cmdline also dropped after a Download-mode boot loop; base boot image restored byte-identical. | `1154ea8558712b8c93688843a7d873b7ef2819d2bd4c0f005e28ebe9e53e596b` |
 | 4 | 2026-12-19 | Static ELF launcher replacing the shell script, base boot image byte-identical. Real-hardware test: no wizard, no message, status 1 then a recovery-level status 3. Cause proven by disassembly: the launcher C `_start` never loaded argc/argv, so it exited 1 silently. | `745b8ba686f0dd07627c2822cbed32859c2841f8efa516dfee8866b03a533f11` |
 | 5 | 2026-12-19 | Launcher `_start` rewritten in naked assembly loading argc/argv from the initial stack; every stage reported on the recovery output fd, stderr and `/tmp/aroma-launcher.log`; engine runs as a waited child and its exit status is reported; environment preserved. Base boot image byte-identical. Awaiting first real-hardware launch. | `5bf01317bf5b613af8b0765dde17a2c525f8ca806bd248590eecc717395b0ff4` |
+| 6 | 2026-12-19 | TWRP recovery switch: flashable ZIP writing the unmodified samsung-goya TWRP 3.7.0 image (release `twrp-goyawifi-16`, SHA-256 `3b78111d...aa926`, 15,675,392 bytes, fits the 16 MiB RECOVERY partition) to `mmcblk0p9` from the current recovery, nothing else touched, no auto-reboot (sticky PMIC recovery flag). Two signature variants as usual. See `docs/RECOVERY.md`. Awaiting first real-hardware launch. | `bcc66acda0efc711954236e4c39d827b197604eada7c421c7694de939dd59049` |
 
 Build 5 variants:
 
@@ -32,3 +33,18 @@ Build 5 variants:
 - `boot.img` in both: base boot image byte-identical,
   SHA-256
   `7e912d574e346d349e0d5ab163547fd57234624218ca108ac200334b829045b2`.
+
+Build 6 variants (TWRP recovery ZIP, about 17 MB):
+
+- `t110-oneui9-build6-twrp.zip` — project key, for the
+  re-keyed recovery. 17,522,274 bytes, SHA-256
+  `bcc66acda0efc711954236e4c39d827b197604eada7c421c7694de939dd59049`.
+- `t110-oneui9-build6-twrp-losrecovery.zip` — public AOSP
+  testkey, for the base LineageOS Recovery (no authenticity
+  guarantee). 17,522,665 bytes, SHA-256
+  `da7caae94f8c87e15d0cc63b5d10927499dfffe8e3645f7caf7630f8ccc10fd0`.
+- Signed regions byte-identical between variants:
+  `6db4564b209baf9698a123b845c11b63ca1ef107ce1744c3b065e8d440a94f45`.
+- `recovery.img` inside both: unmodified upstream TWRP,
+  SHA-256
+  `3b78111d9e3e598fdb60122952521156d1b5b495d4b5338198158282bc8aa926`.
