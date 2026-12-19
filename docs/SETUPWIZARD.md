@@ -1,4 +1,4 @@
-# Samsung SetupWizard audit (not integrated)
+# Samsung SetupWizard (integrated 2026-12-19, untested)
 
 ## Pinned donor candidate
 
@@ -50,9 +50,9 @@
   system image) and the module adds One UI Home, so three HOME
   candidates would compete on first boot.
 
-## Decision: audited, not integrated yet
+## Decision history: audited first, integrated on request
 
-Not integrated into the prototype, deliberately. The component
+Originally not integrated, deliberately. The component
 is first-boot critical: if it crash-loops, or wins the HOME
 resolution and then stalls in a CSC-defined step whose target app
 does not exist, the tablet never reaches a launcher and
@@ -79,3 +79,16 @@ Conditions to integrate it cleanly, in order:
 
 Until then the LineageOS SetupWizard stays, and this candidate
 stays pinned and audited only. Nothing here promises it starts.
+
+## Integration (2026-12-19)
+
+Integrated into the rebuilt system image on request, with the
+conditions above applied as far as they can be without a boot:
+LineageSetupWizard removed from the image (exactly one HOME
+wizard), arm64 lib stripped, framework subset extended with the
+SetupWizard references, re-signed testkey, priv-app allowlist
+shipped, 18 KME/FOTA/carrier/Bixby/Pay components disabled in the
+manifest (scripts/prepare-setupwizard.py). The CSC step-sequence
+risk is unchanged and unmeasured: first boot may stall in a step
+whose target app does not exist. Rescue is reflashing the base
+ROM from recovery. No boot is promised.

@@ -187,3 +187,36 @@ no real-device testing for now. Consequences:
 - Android 17 on Cortex-A9: limited performance, no heavy GApps.
 - No proprietary Samsung app will run as-is (64-bit, Knox) unless the
   donor audit proves a specific app ships usable 32-bit code.
+
+## Integrated-system redesign (2026-12-19, after first hardware test)
+
+First real test results: the compiled kernel panicked at about
+5.5 s (gic_handle_irq/cpuidle), so the base kernel is mandatory
+again; and with the base kernel the tablet booted plain LineageOS
+because the One UI layer lived in a Magisk module under /data,
+which a factory reset erases and which is visible in the Magisk
+module list.
+
+Redesign, everything integrated, no separate theme, no module:
+
+- `scripts/rebuild-system.py` rebuilds the EROFS system image
+  with the whole layer inside /system: Samsung SystemUI,
+  Settings and SecSetupWizard (LineageSetupWizard removed, one
+  HOME wizard), One UI Home, framework subset/shim jars, batch-1
+  libraries, Magisk manager as a priv-app (system apps cannot be
+  uninstalled), T110 Settings, Samsung portrait boot animation
+  over the LineageOS one in product/media, Note 7 wallpapers,
+  adblock hosts disabled by default, One UI build properties.
+  Nothing is installed into /data/adb/modules: invisible in
+  Magisk by construction, and a factory reset cannot erase it.
+- `scripts/pack-integrated.py` packs the two signed variants
+  (our key / public testkey, identical signed region) around
+  the rebuilt image, base boot image byte-identical, with a
+  clean One UI style installer script and Note 7 wallpapers
+  also copied to Pictures/Wallpapers/Note7 for the picker.
+- Honest limits: the rebuilt EROFS image has never booted;
+  uid/gid lost during extraction are restored from the original
+  image metadata, SELinux labels regenerated from the shipped
+  file_contexts (base boots permissive), known file capabilities
+  restored for ping/run-as only. SecSetupWizard remains
+  first-boot critical: CSC-driven steps are unknown on this ROM.
