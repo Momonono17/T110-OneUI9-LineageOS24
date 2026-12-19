@@ -129,8 +129,38 @@ Fixes applied after that test:
   extracts and execs `update-binary-installer` instead,
   so the text installer is now a real in-ZIP fallback,
   and it reports each failure on the recovery output fd
-  before exiting. This build still needs its first
-  real-hardware launch.
+  before exiting.
+- **Status 1 then status 3, no wizard, no message,
+  fixed in build 5.** Real-hardware test, 2026-12-19:
+  data wipe complete, signature verified (result 0),
+  "Installing update...", then status 1 and a final
+  "Install completed with status 3", installation
+  aborted, no wizard and no reason on screen. Cause,
+  proven by disassembling the shipped launcher: its C
+  `_start` read argc/argv through a register variable
+  bound to `sp`, and the compiler emitted no load at
+  all, so `launcher_main` was called with the zeroed
+  r0/r1 of Linux ARM process entry, saw argc < 4 and
+  returned 1 before any report. Neither the launcher
+  (returns 1) nor the engine (returns 0, 1, 2 or 77)
+  ever emits 3; the final status 3 is recovery's own
+  aborted-install result, not a launcher or engine
+  code. The ZIP extraction logic itself was simulated
+  against the real archive and is sound (central
+  directory 2,455 bytes, engine and installer stored,
+  hashes match). Build 5 fixes the entry point:
+  `_start` is naked assembly loading argc/argv from
+  the initial stack (verified in the disassembly),
+  every stage is reported on the recovery output fd,
+  stderr and `/tmp/aroma-launcher.log`, the engine runs
+  as a waited child whose exit status is reported
+  before the launcher returns it, the recovery
+  environment is preserved, and the text-installer
+  fallback now triggers only on extraction or exec
+  failure. Build numbering and hashes: docs/BUILDS.md.
+  Build 5 still needs its first real-hardware launch;
+  the expected first sign is a recovery log line
+  "AROMA launcher starting" before the wizard.
 
 Rescue remains the text variant ZIP, kept unchanged, plus
 the volume-key navigation above.

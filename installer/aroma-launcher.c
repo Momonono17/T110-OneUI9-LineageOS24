@@ -37,6 +37,22 @@
  *   4. Otherwise report on the recovery output fd and
  *      exit 1.
  *
+ * Real-hardware test 2026-12-19, first ELF version: no
+ * wizard, no message, status 1 then a recovery-level
+ * status 3. Cause, proven by disassembly: the C _start
+ * read argc/argv through a register variable bound to
+ * sp, and the compiler emitted no load at all, so
+ * launcher_main was called with whatever r0/r1 held at
+ * process entry (zero on Linux ARM) and returned 1
+ * silently before any report. Neither this launcher
+ * (returns 1) nor the engine (returns 0, 1, 2 or 77)
+ * ever emits 3; that final code is recovery's own
+ * aborted-install result. _start is now naked assembly
+ * loading argc/argv from the initial stack, every
+ * stage is reported on the recovery output fd, stderr
+ * and /tmp/aroma-launcher.log, and the engine runs as
+ * a waited child so its exit status is reported too.
+ *
  * Build: scripts/build-aroma-launcher.sh
  * (arm-linux-androideabi-gcc -nostdlib -static).
  */
@@ -46,6 +62,7 @@ typedef unsigned short u16;
 typedef unsigned char u8;
 
 #define SYS_exit   1
+#define SYS_fork   2
 #define SYS_read   3
 #define SYS_write  4
 #define SYS_open   5
@@ -54,11 +71,26 @@ typedef unsigned char u8;
 #define SYS_chmod  15
 #define SYS_lseek  19
 #define SYS_mkdir  39
+#define SYS_wait4  114
 
 #define O_RDONLY 0
 #define O_WRONLY_CREAT_TRUNC 01101 /* O_WRONLY|O_CREAT|O_TRUNC */
 #define SEEK_SET 0
 #define SEEK_END 2
+
+static int sys4(int nr, int a, int b, int c, int d)
+{
+    register int r0 __asm__("r0") = a;
+    register int r1 __asm__("r1") = b;
+    register int r2 __asm__("r2") = c;
+    register int r3 __asm__("r3") = d;
+    register int r7 __asm__("r7") = nr;
+    __asm__ volatile("svc 0"
+                     : "+r"(r0)
+                     : "r"(r1), "r"(r2), "r"(r3), "r"(r7)
+                     : "memory");
+    return r0;
+}
 
 static int sys3(int nr, int a, int b, int c)
 {
@@ -317,21 +349,90 @@ static int atoi_small(const char *s)
     return v;
 }
 
+static void write_all(int fd, const char *buf, int n)
+{
+    while (n > 0) {
+        int w = xwrite(fd, buf, n);
+        if (w <= 0) return;
+        buf += w;
+        n -= w;
+    }
+}
+
+/* Visible everywhere: recovery UI pipe, stderr (recovery
+ * log) and a plain log file. Never silent again. */
 static void report(int fd, const char *msg)
 {
-    if (fd <= 0) return;
-    xwrite(fd, "ui_print ", 9);
-    xwrite(fd, msg, slen(msg));
-    xwrite(fd, "\nui_print\n", 10);
+    if (fd > 0) {
+        write_all(fd, "ui_print ", 9);
+        write_all(fd, msg, slen(msg));
+        write_all(fd, "\nui_print\n", 10);
+    }
+    write_all(2, "t110-aroma-launcher: ", 21);
+    write_all(2, msg, slen(msg));
+    write_all(2, "\n", 1);
+    int lfd = xopen("/tmp/aroma-launcher.log",
+                    0101 /* O_WRONLY|O_CREAT */ | 02000 /* O_APPEND */,
+                    0644);
+    if (lfd >= 0) {
+        write_all(lfd, msg, slen(msg));
+        write_all(lfd, "\n", 1);
+        xclose(lfd);
+    }
+}
+
+static void report_status(int fd, const char *what, int code)
+{
+    char buf[96];
+    int n = 0;
+    const char *p;
+    for (p = what; *p && n < 70; p++) buf[n++] = *p;
+    for (p = " exited with status "; *p; p++) buf[n++] = *p;
+    if (code >= 100) buf[n++] = (char)('0' + code / 100);
+    if (code >= 10) buf[n++] = (char)('0' + (code / 10) % 10);
+    buf[n++] = (char)('0' + code % 10);
+    buf[n] = 0;
+    report(fd, buf);
+}
+
+/* Run path as a waited child; return its exit code, or
+ * 128+signal, or 127 if execve itself failed in the child.
+ * The engine SIGSTOPs its ancestors (this launcher and
+ * recovery) while the wizard runs and SIGCONTs them on
+ * every exit path, crash handler included, so waiting
+ * here is safe. */
+static int run_child(const char *path, char **argv, char **envp)
+{
+    int pid = sys3(SYS_fork, 0, 0, 0);
+    if (pid < 0) return 127;
+    if (pid == 0) {
+        xexecve(path, argv, envp);
+        xexit(127);
+    }
+    int status = 0;
+    for (;;) {
+        int r = sys4(SYS_wait4, pid, (int)&status, 0, 0);
+        if (r == pid) break;
+        if (r != -4) return 127; /* not EINTR */
+    }
+    if ((status & 0x7f) == 0)
+        return (status >> 8) & 0xff;
+    return 128 + (status & 0x7f);
 }
 
 int launcher_main(int argc, char **argv)
 {
-    if (argc < 4) return 1;
+    int out_fd = argc >= 3 ? atoi_small(argv[2]) : -1;
+    if (argc < 4) {
+        report(out_fd, "AROMA launcher: bad arguments from "
+                       "recovery, cannot start.");
+        return 1;
+    }
     const char *zip_path = argv[3];
-    int out_fd = atoi_small(argv[2]);
-    char *empty_env[] = { 0 };
+    char **envp = argv + argc + 1;
 
+    report(out_fd, "AROMA launcher starting (portrait fix, "
+                   "engine extraction).");
     write_orientation();
 
     if (extract_entry(zip_path,
@@ -341,7 +442,13 @@ int launcher_main(int argc, char **argv)
         char *engine_argv[] = {
             "/tmp/aroma-engine", argv[1], argv[2], argv[3], 0
         };
-        xexecve("/tmp/aroma-engine", engine_argv, empty_env);
+        int code = run_child("/tmp/aroma-engine", engine_argv,
+                             envp);
+        if (code != 127) {
+            if (code != 0)
+                report_status(out_fd, "AROMA engine", code);
+            return code;
+        }
         report(out_fd, "AROMA engine failed to start, "
                        "falling back to text installer.");
     } else {
@@ -356,17 +463,28 @@ int launcher_main(int argc, char **argv)
         char *installer_argv[] = {
             "/tmp/aroma-installer", argv[1], argv[2], argv[3], 0
         };
-        xexecve("/tmp/aroma-installer", installer_argv,
-                empty_env);
+        int code = run_child("/tmp/aroma-installer",
+                             installer_argv, envp);
+        if (code != 0)
+            report_status(out_fd, "Text installer", code);
+        return code;
     }
-    report(out_fd, "Installer failed to start.");
+    report(out_fd, "Installer extraction failed, "
+                   "nothing was flashed.");
     return 1;
 }
 
-void _start(void)
+/* Naked assembly entry: load argc/argv from the initial
+ * stack exactly as the kernel laid it out. The previous
+ * C version read them through a register variable bound
+ * to sp and the compiler emitted no load at all, so
+ * launcher_main saw argc=0 and exited 1 silently. */
+__attribute__((naked)) void _start(void)
 {
-    register int *sp __asm__("sp");
-    int argc = sp[0];
-    char **argv = (char **)(sp + 1);
-    xexit(launcher_main(argc, argv));
+    __asm__ volatile(
+        "ldr r0, [sp]\n"
+        "add r1, sp, #4\n"
+        "bl launcher_main\n"
+        "mov r7, #1\n"
+        "svc 0\n");
 }

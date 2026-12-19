@@ -64,6 +64,20 @@ Cause, proven from the base recovery ramdisk: its
 shipped in the ramdisk, so both extractions failed and
 the script exited 1. The ELF launcher parses the ZIP
 central directory itself and needs no external tool.
+
+Real-hardware test, 2026-12-19, first ELF launcher: no
+wizard, no message, status 1 then a recovery-level
+status 3. Proven by disassembly: its C _start read
+argc/argv through a register variable bound to sp and
+the compiler emitted no load, so launcher_main saw
+argc=0 and exited 1 silently. Neither the launcher
+(returns 1) nor the engine (0, 1, 2, 77) emits 3; that
+is recovery's aborted-install result. _start is now
+naked assembly, every stage is reported on the recovery
+output fd, stderr and /tmp/aroma-launcher.log, and the
+engine runs as a waited child whose exit status is
+reported. Deliveries are numbered builds; see
+docs/BUILDS.md.
 """
 import argparse
 import hashlib
@@ -164,12 +178,16 @@ def main():
                         os.path.dirname(os.path.abspath(__file__)),
                         "..", "installer"),
                     help="aroma-config, theme and apply script")
+    ap.add_argument("--build-number", type=int, required=True,
+                    help="delivery build number, used in the "
+                         "output file names (see docs/BUILDS.md)")
     ap.add_argument("--key-dir", required=True)
     ap.add_argument("--out-dir", required=True)
     args = ap.parse_args()
     os.makedirs(args.out_dir, exist_ok=True)
     pp = load_module("pack_prototype", "pack-prototype.py")
-    report = {"installer": "aroma-next", "ani_version": ANI_VERSION,
+    report = {"build": args.build_number,
+              "installer": "aroma-next", "ani_version": ANI_VERSION,
               "kernel": "base", "module": None}
 
     aroma_bin = open(args.aroma_binary, "rb").read()
@@ -235,6 +253,8 @@ def main():
         assert ptype != 3, "launcher is not static (PT_INTERP)"
     assert (b"touch_rot=%d" % DEFAULT_ROTATION_DEG) in launcher
     assert b"update-binary-engine" in launcher
+    assert b"aroma-launcher.log" in launcher
+    assert b"AROMA launcher starting" in launcher
     report["launcher"] = {
         "size": len(launcher), "sha256": sha256(launcher),
         "abi": "armeabi-v7a static ELF, no libc",
@@ -242,8 +262,9 @@ def main():
                   "scripts/build-aroma-launcher.sh"}
     updater = aroma_updater_script().encode()
 
-    rom_path = os.path.join(args.out_dir,
-                            "t110-oneui9-prototype-aroma.zip")
+    rom_path = os.path.join(
+        args.out_dir,
+        f"t110-oneui9-build{args.build_number}-aroma.zip")
     skip = {META + "update-binary", META + "updater-script",
             "META-INF/com/android/otacert"}
     exec_attr = (0o100755 & 0xFFFF) << 16
@@ -295,7 +316,9 @@ def main():
         n for n in names if n.startswith("META-INF/"))
 
     los_path = os.path.join(
-        args.out_dir, "t110-oneui9-prototype-aroma-losrecovery.zip")
+        args.out_dir,
+        f"t110-oneui9-build{args.build_number}"
+        "-aroma-losrecovery.zip")
     shutil.copyfile(rom_path, los_path)
     sig_len = pp.whole_file_sign(rom_path, key, cert)
     size, digest = pp.file_sha256(rom_path)
@@ -320,7 +343,7 @@ def main():
               "w") as fh:
         json.dump(report, fh, indent=2)
     print(json.dumps({k: report[k] for k in
-                      ("installer", "ani_version", "aroma_binary",
+                      ("build", "installer", "ani_version", "aroma_binary",
                        "rom_zip_aroma",
                        "rom_zip_aroma_losrecovery",
                        "signed_region_sha256")}, indent=2))

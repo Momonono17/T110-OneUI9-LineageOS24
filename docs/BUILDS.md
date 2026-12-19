@@ -1,0 +1,34 @@
+# Build numbering
+
+Deliveries are numbered builds: build 1, build 2, build 3,
+and so on. The build number is in the file name
+(`t110-oneui9-build<N>-aroma.zip`, plus the
+`-aroma-losrecovery.zip` variant signed with the public
+AOSP testkey for the base LineageOS Recovery). This file
+records what each build contained, its date and its
+SHA-256, so a build number always identifies one exact
+package. Hashes below are for the project-key variant
+unless stated otherwise.
+
+| Build | Date | Contents | SHA-256 |
+| --- | --- | --- | --- |
+| 1 | 2026-12-19 | First AROMA variant: Note 7 style wizard, French/English, Wi-Fi SSID/password input, verbose boot log, base kernel. Real-hardware test: wizard rendered in landscape, touch axes rotated, scrolling unusable. | `fbf3d7de37614ea7f1ee4b6886af780723f5f99a28274cd7ab427ff2db191855` |
+| 2 | 2026-12-19 | Choices split one group per screen (no scrolling), data wipe default. Orientation still manual (Volume+ + Volume- combo). | `1133291846bb067a6fff2da6dc0b1265cb8da6493195f896b388a79519b1eb71` |
+| 3 | 2026-12-19 | Portrait orientation fixed by default via a shell-script launcher writing `touch_rot=270`. Real-hardware test: signature OK, then status 1, no wizard; the recovery ramdisk has no working `unzip` (symlink to missing `ziptool`). Verbose boot cmdline also dropped after a Download-mode boot loop; base boot image restored byte-identical. | `1154ea8558712b8c93688843a7d873b7ef2819d2bd4c0f005e28ebe9e53e596b` |
+| 4 | 2026-12-19 | Static ELF launcher replacing the shell script, base boot image byte-identical. Real-hardware test: no wizard, no message, status 1 then a recovery-level status 3. Cause proven by disassembly: the launcher C `_start` never loaded argc/argv, so it exited 1 silently. | `745b8ba686f0dd07627c2822cbed32859c2841f8efa516dfee8866b03a533f11` |
+| 5 | 2026-12-19 | Launcher `_start` rewritten in naked assembly loading argc/argv from the initial stack; every stage reported on the recovery output fd, stderr and `/tmp/aroma-launcher.log`; engine runs as a waited child and its exit status is reported; environment preserved. Base boot image byte-identical. Awaiting first real-hardware launch. | `5bf01317bf5b613af8b0765dde17a2c525f8ca806bd248590eecc717395b0ff4` |
+
+Build 5 variants:
+
+- `t110-oneui9-build5-aroma.zip` — project key, for the
+  re-keyed recovery. 989,954,618 bytes, SHA-256
+  `5bf01317bf5b613af8b0765dde17a2c525f8ca806bd248590eecc717395b0ff4`.
+- `t110-oneui9-build5-aroma-losrecovery.zip` — public AOSP
+  testkey, for the base LineageOS Recovery (no authenticity
+  guarantee). 989,955,009 bytes, SHA-256
+  `89abcc62e6fd9c1f13c182a6473fcf457d2a66c3882f026a1855752434a8b4a8`.
+- Signed regions byte-identical between variants:
+  `e6d05b718f886d32f711cabd440f49b3138ac6605e694ca28e86d38a3cd26b75`.
+- `boot.img` in both: base boot image byte-identical,
+  SHA-256
+  `7e912d574e346d349e0d5ab163547fd57234624218ca108ac200334b829045b2`.
