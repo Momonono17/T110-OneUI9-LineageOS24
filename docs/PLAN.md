@@ -39,14 +39,20 @@ and what transfers to the SM-T110.
 
 ### Phase 2 — Samsung SystemUI, then Samsung apps
 
-- Samsung SystemUI once the libraries and framework shims it needs
-  exist. Candidate: Samsung's `com.android.systemui` Android 16
-  build, listed `noarch` (no native code) on APKMirror, to be
-  fetched and verified before any claim; the S23 `system_ext`
-  SystemUI remains unchecked and is likely arm64. If no usable
-  Samsung SystemUI survives verification, the LineageOS SystemUI
-  themed as One UI 9 stays, because an arm64 SystemUI cannot run
-  on the Cortex-A9. No exceptions, no faking.
+- Samsung SystemUI: integrated into the prototype on 2026-12-19,
+  libraries first. The Android 16 `noarch` candidate is pinned and
+  audited (`docs/SYSTEMUI.md`): 229 external Samsung class
+  references, framework subset of 1,686 classes extracted instead
+  of shipping the 54 MB donor framework, fake Knox/account shims
+  compiled and dexed, manifest patched (shared-library entries,
+  23 debloat components disabled), re-signed with the base
+  platform certificate (public testkey while the base is
+  test-keys), overlaid at `system_ext/priv-app/SystemUI` in the
+  module with its priv-app permission allowlist. Still untested:
+  Knox/account classes are excluded, Samsung hidden-API calls will
+  break somewhere, and RAM residency on 1 GB is unmeasured. If it
+  crash-loops, disabling the module restores the LineageOS
+  SystemUI, which is only overlaid, never modified.
 - The Samsung apps from the allowlist (`DEBLOAT.md`) that the donor
   audit proves can run in 32-bit.
 - Tablet launcher after SystemUI and apps (pinned multi-arch

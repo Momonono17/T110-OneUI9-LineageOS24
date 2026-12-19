@@ -13,7 +13,12 @@ What this does, honestly:
   ZIPs signed with our key and rejects the base test-key ZIPs.
   This is a re-keyed LineageOS Recovery, not a from-source recovery.
 - Builds a Magisk module payload (One UI Home, batch-1 Samsung
-  libraries, Magisk manager, One UI properties). /system is EROFS
+  libraries, Magisk manager, One UI properties, and with
+  --systemui-dir the prepared Samsung SystemUI from
+  scripts/prepare-systemui.py: re-signed APK overlaying the base
+  SystemUI in system_ext/priv-app, its framework subset and shim
+  jars declared as shared libraries, priv-app permission
+  allowlist). /system is EROFS
   read-only, so files cannot be copied into it from recovery; the
   module magic-mounts them over /system at boot instead. Root is
   mandatory in this ROM, so this mechanism is always available.
@@ -290,6 +295,9 @@ def main():
     ap.add_argument("--dtb",
                     help="device tree blob appended to --kernel, "
                          "as in the base boot image")
+    ap.add_argument("--systemui-dir",
+                    help="prepared Samsung SystemUI directory from "
+                         "scripts/prepare-systemui.py")
     ap.add_argument("--bootanimation",
                     help="Samsung-style portrait bootanimation.zip "
                          "from scripts/make-bootanimation.py")
@@ -420,6 +428,49 @@ def main():
             report["bootanimation"] = {
                 "size": len(bootanim), "sha256": sha256(bootanim),
                 "desc": desc, "orientation": "portrait"}
+        if args.systemui_dir:
+            # Samsung SystemUI overlays the base one at its exact
+            # location (system_ext/priv-app/SystemUI), so there is
+            # one com.android.systemui package, not two. Its jars
+            # are declared as shared libraries and referenced from
+            # the patched manifest with <uses-library>; the boot
+            # classpath is read before magic-mount runs, so shared
+            # libraries are the mechanism that reaches SystemUI.
+            sd = args.systemui_dir
+            libraries = {
+                "t110.samsung.framework":
+                    "t110-samsung-framework-subset.jar",
+                "t110.samsung.sprengine": "sprengine.jar",
+                "t110.samsung.semextendedformat":
+                    "semextendedformat.jar",
+                "t110.samsung.shims": "t110-samsung-shims-dex.jar",
+            }
+            systemui_report = {}
+            apk = open(os.path.join(sd, "SystemUI.apk"), "rb").read()
+            z.writestr("system/system_ext/priv-app/SystemUI/"
+                       "SystemUI.apk", apk)
+            systemui_report["apk"] = {"size": len(apk),
+                                      "sha256": sha256(apk)}
+            decl = ['<?xml version="1.0" encoding="utf-8"?>',
+                    "<permissions>"]
+            for lib_name, jar in libraries.items():
+                data = open(os.path.join(sd, jar), "rb").read()
+                z.writestr(f"system/framework/{jar}", data)
+                decl.append(f'    <library name="{lib_name}" '
+                            f'file="/system/framework/{jar}"/>')
+                systemui_report[jar] = {"size": len(data),
+                                        "sha256": sha256(data)}
+            decl.append("</permissions>")
+            z.writestr("system/etc/permissions/"
+                       "t110-samsung-libraries.xml",
+                       "\n".join(decl) + "\n")
+            allowlist = open(os.path.join(
+                sd, "privapp-permissions-com.android.systemui.xml"),
+                "rb").read()
+            z.writestr("system/system_ext/etc/permissions/"
+                       "privapp-permissions-com.android.systemui.xml",
+                       allowlist)
+            report["systemui"] = systemui_report
         z.writestr("system/priv-app/OneUIHome/OneUIHome.apk", launcher)
         z.writestr("system/app/MagiskManager/Magisk.apk", magisk_apk)
         for name, data in libs.items():
