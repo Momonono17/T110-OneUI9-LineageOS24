@@ -59,9 +59,11 @@ if prop("lang.prop", "selected.0") == "2" then
     setvar("b_review", "Ready to install. Press Next to start flashing.");
     setvar("t_install", "Installing T110 One UI 9.0");
     setvar("b_install", "Flashing system and boot; recovery is kept...");
-    setvar("f_install", "Installation finished.");
+    setvar("f_install", "Installation finished. Automatic reboot to system in 15 seconds. Do not touch anything.");
     setvar("t_done", "Done");
-    setvar("b_done", "<b>Installation complete.</b>\n\nChoose Reboot system now in recovery (normal reboot, this clears the sticky PMIC recovery flag). Do not power off first. Never use software reboot to recovery or download on this tablet; enter recovery only with Volume Up + Home + Power. First boot can take 10-15 minutes.");
+    setvar("b_done", "<b>Installation complete.</b>
+
+The tablet will reboot to the system by itself in 15 seconds (normal reboot, this clears the sticky PMIC recovery flag). Do not power off, do not touch anything. Never use software reboot to recovery or download on this tablet; enter recovery only with Volume Up + Home + Power. First boot can take 10-15 minutes.");
 else
     loadlang("langs/fr.lang");
     setvar("t_welcome", "Bienvenue");
@@ -91,9 +93,11 @@ else
     setvar("b_review", "Pret a installer. Appuyez sur Suivant pour flasher.");
     setvar("t_install", "Installation de T110 One UI 9.0");
     setvar("b_install", "Flash du systeme et du boot ; recovery conserve...");
-    setvar("f_install", "Installation terminee.");
+    setvar("f_install", "Installation terminee. Redemarrage automatique vers le systeme dans 15 secondes. Ne touchez a rien.");
     setvar("t_done", "Termine");
-    setvar("b_done", "<b>Installation terminee.</b>\n\nChoisissez Reboot system now dans le recovery (redemarrage normal, il efface le flag PMIC recovery colle). N eteignez pas avant. N utilisez jamais le redemarrage logiciel vers recovery ou download sur cette tablette ; recovery uniquement avec Volume haut + Home + Power. Premier boot : 10 a 15 minutes possibles.");
+    setvar("b_done", "<b>Installation terminee.</b>
+
+La tablette va redemarrer toute seule vers le systeme dans 15 secondes (redemarrage normal, il efface le flag PMIC recovery colle). N eteignez pas, ne touchez a rien. N utilisez jamais le redemarrage logiciel vers recovery ou download sur cette tablette ; recovery uniquement avec Volume haut + Home + Power. Premier boot : 10 a 15 minutes possibles.");
 endif;
 
 viewbox(getvar("t_welcome"), getvar("b_welcome"), "@welcome");

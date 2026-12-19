@@ -148,6 +148,24 @@ the engine loading the first existing candidate). The
 build 9 launcher deletes every candidate, writes a fresh
 touch_rot=90 config to all of them, verifies by reading
 back, and reports the count on the recovery screen.
+
+Build 10 auto-reboot: after a successful install the
+tablet reboots to the system by itself, nobody has to
+find "Reboot system now" in the recovery menu (missing
+that manual step is what left the sticky PMIC flag set
+and looped the tablet into Download). The updater ends
+with install/bin/t110-auto-reboot.sh, reached only on
+the success path: it writes /tmp/t110-install-ok, syncs,
+and forks a 15-second delayed normal reboot (reboot
+with no argument, so the kernel notifier writes
+PM822_BOOT_BY_RECOVERY_DONE and clears the flag). The
+ELF launcher also checks the marker when the wizard
+exits and issues the RB_AUTOBOOT reboot syscall itself,
+so closing the done screen early reboots immediately
+instead of returning to the recovery menu. No cancel
+button: the review screen before flashing is the last
+cancel point, deliberately. The wizard done screen
+(fr/en) announces the 15-second automatic reboot.
 """
 import argparse
 import hashlib
@@ -250,6 +268,12 @@ def aroma_updater_script(no_recovery_flash=False):
         'run_program("/tmp/install/bin/t110-verify-boot.sh")'
         ' == 0 ||\n'
         '  abort("E3006: Boot partition readback mismatch.");')
+    assert script.rstrip().endswith("set_progress(1.000000);")
+    script = script.rstrip() + "\n" + (
+        'ui_print("  Automatic reboot to system in 15 '
+        'seconds...");\n'
+        'run_program("/tmp/install/bin/'
+        't110-auto-reboot.sh");\n')
     mount = 'mount("f2fs", "EMMC", "/dev/block/by-name/USER", "/data");'
     assert mount in script
     script = script.replace(
@@ -325,11 +349,34 @@ def main():
                                "(0xa0), not 0x0c: powering "
                                "off does not clear the "
                                "sticky flag",
-                  "procedure": "after install, choose "
-                               "Reboot system now in "
-                               "recovery (normal reboot) "
-                               "once; never software "
-                               "reboot to recovery/download"}}
+                  "procedure": "build 10 reboots "
+                               "normally to system by "
+                               "itself 15 seconds after "
+                               "a successful install "
+                               "(t110-auto-reboot.sh plus "
+                               "launcher RB_AUTOBOOT on "
+                               "the success marker); "
+                               "never software reboot to "
+                               "recovery/download"},
+              "auto_reboot": {
+                  "delay_seconds": 15,
+                  "mechanism": "updater-script ends with "
+                               "install/bin/"
+                               "t110-auto-reboot.sh "
+                               "(success path only): "
+                               "writes /tmp/"
+                               "t110-install-ok, syncs, "
+                               "forks delayed normal "
+                               "reboot (no argument); "
+                               "ELF launcher checks the "
+                               "marker on wizard exit "
+                               "and issues RB_AUTOBOOT "
+                               "reboot syscall itself",
+                  "cancel": "none after flashing; the "
+                            "review screen is the last "
+                            "cancel point",
+                  "announced": "wizard done screen fr/en "
+                               "and updater ui_print"}}
 
     aroma_bin = open(args.aroma_binary, "rb").read()
     assert sha256(aroma_bin) == ANI_BINARY_SHA256, \
@@ -411,6 +458,13 @@ def main():
         args.installer_dir, "t110-aroma-apply.sh"), "rb").read()
     verify_boot = open(os.path.join(
         args.installer_dir, "t110-verify-boot.sh"), "rb").read()
+    auto_reboot = open(os.path.join(
+        args.installer_dir, "t110-auto-reboot.sh"), "rb").read()
+    assert b"t110-install-ok" in auto_reboot
+    assert b"sleep 15" in auto_reboot
+    assert b"recovery" not in auto_reboot.split(
+        b"sleep 15")[1].replace(
+        b"PMIC recovery flag", b"")
     assert b"7e912d574e346d349e0d5ab163547fd57234624218ca" \
         in verify_boot
     launcher = open(args.launcher, "rb").read()
@@ -428,6 +482,8 @@ def main():
     assert b"update-binary-engine" in launcher
     assert b"aroma-launcher.log" in launcher
     assert b"AROMA launcher starting" in launcher
+    assert b"t110-install-ok" in launcher
+    assert b"Automatic" in launcher
     report["launcher"] = {
         "size": len(launcher), "sha256": sha256(launcher),
         "abi": "armeabi-v7a static ELF, no libc",
@@ -458,7 +514,8 @@ def main():
                 (META + "aroma-config", aroma_config),
                 (META + "aroma/themes/note7/theme.prop", theme),
                 ("install/bin/t110-aroma-apply.sh", apply_script),
-                ("install/bin/t110-verify-boot.sh", verify_boot)):
+                ("install/bin/t110-verify-boot.sh", verify_boot),
+                ("install/bin/t110-auto-reboot.sh", auto_reboot)):
             info = zipfile.ZipInfo(name)
             info.external_attr = exec_attr
             info.compress_type = zipfile.ZIP_STORED
@@ -479,6 +536,7 @@ def main():
                 META + "aroma/themes/note7/theme.prop",
                 "install/bin/t110-aroma-apply.sh",
                 "install/bin/t110-verify-boot.sh",
+                "install/bin/t110-auto-reboot.sh",
                 "system.new.dat.br", "boot.img"}
     if not args.no_recovery_flash:
         required.add("recovery.img")
@@ -498,6 +556,12 @@ def main():
         check.read(META + "updater-script")
     assert check.read("install/bin/t110-verify-boot.sh") == \
         verify_boot
+    assert b"t110-auto-reboot.sh" in \
+        check.read(META + "updater-script")
+    assert check.read("install/bin/t110-auto-reboot.sh") == \
+        auto_reboot
+    assert b"15 seconds" in check.read(META + "aroma-config")
+    assert b"15 secondes" in check.read(META + "aroma-config")
     updater_check = check.read(META + "updater-script")
     for forbidden in (b"/dev/block/by-name/PARAM",
                       b"/misc", b"BCB", b"valid_boot"):

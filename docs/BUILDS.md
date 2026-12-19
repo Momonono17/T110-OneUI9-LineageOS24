@@ -22,6 +22,8 @@ unless stated otherwise.
 | 8 | 2026-12-19 | AROMA orientation inverted on real hardware at `touch_rot=270` (everything upside down), so build 8 flips the launcher and wizard text to `touch_rot=90`, display and touch rotated together. Same payload as build 7 otherwise: no `recovery.img`, no RECOVERY/PARAM//misc/BCB write, base boot image byte-identical. PMIC flag attacked from the kernel source (`drivers/mfd/88pm800.c`): reboot cmd `recovery` writes `PM822_REBOOT_RECOVERY` (0x06) to register 0xef; a normal reboot (no cmd, or `recovery_done`) writes `PM822_BOOT_BY_RECOVERY_DONE` (0x0c) in the reboot notifier and clears the sticky flag; power off writes 0xa0 and does not clear it. Exact procedure, now also on the wizard done screen: after install choose **Reboot system now** in recovery once (normal reboot), do not power off first, never software reboot to recovery/download anywhere. T110 Settings source no longer offers software reboot to recovery/download (shipped APK in the current system image still has the old buttons until the next system rebuild; do not use them). Awaiting real-hardware test. | `ec91f23fc049e67fc2ab82a99db2575f40a8621322f7045c5ac3cb12928595ac` |
 | 9 | 2026-12-19 | Boot-image audit build. `boot.img` proven byte-identical to the base beta3 boot image (same SHA-256 `7e912d57...045b2`, header, kernel, appended DTB, Magisk ramdisk, cmdline, size, padding; no SEANDROID trailer in either), written with the exact Edify call the base OTA uses to the same KERNEL partition, so the Download loop is not a boot.img difference. Two unproven points closed: the updater now reads back the KERNEL partition after writing and aborts on SHA-256 mismatch (`install/bin/t110-verify-boot.sh`, E3006), and the launcher deletes every `.aroma-next.conf` candidate, writes a fresh `touch_rot=90` config to all of them, verifies by reading back and reports the count on the recovery screen (first-candidate-only writing let a stale persisted config win: `/sdcard` is a plain ramdisk directory in the base recovery, so that write can be hidden by a later mount). No `recovery.img`, no RECOVERY/PARAM//misc/BCB write. Awaiting real-hardware test. | `658fed90b736f914bad1a38f4723d10ca7944f25ace86ee8165d27a312b482e7` |
 
+| 10 | 2026-12-19 | Automatic normal reboot to system after a successful install, so nobody has to find **Reboot system now** in the recovery menu (missing that manual step left the sticky PMIC flag set and looped the tablet into Download). The updater ends, on the success path only, with `install/bin/t110-auto-reboot.sh`: it writes `/tmp/t110-install-ok`, syncs, and forks a 15-second delayed normal reboot (reboot with no argument, so the kernel notifier writes `PM822_BOOT_BY_RECOVERY_DONE` and clears the flag). The ELF launcher also checks the marker when the wizard exits and issues the `RB_AUTOBOOT` reboot syscall itself, so closing the done screen early reboots immediately instead of returning to the recovery menu. Wizard done screen (fr/en) announces the 15-second automatic reboot; no cancel button after flashing, the review screen is the last cancel point, deliberately. Otherwise build 9: no `recovery.img`, no RECOVERY/PARAM//misc/BCB write, base boot image byte-identical, forced `touch_rot=90` config. Awaiting real-hardware test. | `48f9452ce4e6154a6ba509dedef55be0d4b85972a70c40e7dc99d8c59c3501b7` |
+
 Build 5 variants:
 
 - `t110-oneui9-build5-aroma.zip` — project key, for the
@@ -109,3 +111,25 @@ Build 9 variants:
 - Launcher deletes every `.aroma-next.conf` candidate
   and forces `touch_rot=90` in all of them, reporting
   the verified count on the recovery screen.
+
+Build 10 variants:
+
+- `t110-oneui9-build10-aroma.zip` — project key, for the
+  re-keyed recovery. 977,474,743 bytes, SHA-256
+  `48f9452ce4e6154a6ba509dedef55be0d4b85972a70c40e7dc99d8c59c3501b7`.
+- `t110-oneui9-build10-aroma-losrecovery.zip` — public
+  AOSP testkey, for the base LineageOS Recovery (no
+  authenticity guarantee). 977,475,134 bytes, SHA-256
+  `5f0696f173d50f17c3819327c0a93df2418f08615a8479a1cb7c2e2290bd1b17`.
+- Signed regions byte-identical between variants:
+  `98e521b16502eb1064bdf89b1291c21d85fbc4c08dcce1c5c1842a2748fceca8`.
+- No `recovery.img` entry in either variant; the updater
+  script contains no RECOVERY, PARAM, /misc or BCB write.
+- `boot.img` in both: base boot image byte-identical,
+  SHA-256
+  `7e912d574e346d349e0d5ab163547fd57234624218ca108ac200334b829045b2`.
+- Auto-reboot: 15 seconds after a successful install the
+  tablet reboots normally to the system by itself
+  (`install/bin/t110-auto-reboot.sh` plus the launcher
+  success-marker `RB_AUTOBOOT` syscall); no manual
+  **Reboot system now** step, no cancel after flashing.

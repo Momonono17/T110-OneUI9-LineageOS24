@@ -38,7 +38,19 @@
  *   3. If extraction or exec fails, extract and exec
  *      update-binary-installer (the text installer) so
  *      the flash can still proceed.
- *   4. Otherwise report on the recovery output fd and
+ *   4. Build 10: if the updater finished successfully
+ *      (marker /tmp/t110-install-ok, written only at the
+ *      very end of updater-script), reboot normally to
+ *      system right away instead of returning to the
+ *      recovery menu. A normal reboot (RB_AUTOBOOT, no
+ *      command argument) makes the kernel write
+ *      PM822_BOOT_BY_RECOVERY_DONE and clears the sticky
+ *      PMIC recovery flag that loops this tablet into
+ *      Download mode; powering off does not clear it.
+ *      The updater also forks a 15-second delayed reboot
+ *      (install/bin/t110-auto-reboot.sh) for the case
+ *      where the wizard done screen is never dismissed.
+ *   5. Otherwise report on the recovery output fd and
  *      exit 1.
  *
  * Real-hardware test 2026-12-19, first ELF version: no
@@ -77,6 +89,8 @@ typedef unsigned char u8;
 #define SYS_lseek  19
 #define SYS_mkdir  39
 #define SYS_wait4  114
+#define SYS_sync   36
+#define SYS_reboot 88
 
 #define O_RDONLY 0
 #define O_WRONLY_CREAT_TRUNC 01101 /* O_WRONLY|O_CREAT|O_TRUNC */
@@ -438,6 +452,26 @@ static int run_child(const char *path, char **argv, char **envp)
     return 128 + (status & 0x7f);
 }
 
+/* Build 10: success marker means the Edify script ran
+ * to its last line. Reboot normally (no argument) so
+ * the PMIC sticky recovery flag is cleared and the
+ * tablet boots the system by itself. Returns only if
+ * the reboot syscall itself fails. */
+static void auto_reboot_if_installed(int out_fd)
+{
+    int fd = xopen("/tmp/t110-install-ok", O_RDONLY, 0);
+    if (fd < 0) return;
+    xclose(fd);
+    report(out_fd, "Installation complete. Automatic "
+                   "normal reboot to system now "
+                   "(clears the PMIC recovery flag).");
+    sys3(SYS_sync, 0, 0, 0);
+    /* RB_AUTOBOOT: plain restart, empty reboot cmd. */
+    sys4(SYS_reboot, 0xfee1dead, 672274793, 0x1234567, 0);
+    report(out_fd, "Automatic reboot syscall failed; "
+                   "choose Reboot system now manually.");
+}
+
 int launcher_main(int argc, char **argv)
 {
     int out_fd = argc >= 3 ? atoi_small(argv[2]) : -1;
@@ -449,6 +483,7 @@ int launcher_main(int argc, char **argv)
     const char *zip_path = argv[3];
     char **envp = argv + argc + 1;
 
+    sys3(SYS_unlink, (int)"/tmp/t110-install-ok", 0, 0);
     report(out_fd, "AROMA launcher starting (portrait fix, "
                    "engine extraction).");
     {
@@ -477,6 +512,7 @@ int launcher_main(int argc, char **argv)
         int code = run_child("/tmp/aroma-engine", engine_argv,
                              envp);
         if (code != 127) {
+            auto_reboot_if_installed(out_fd);
             if (code != 0)
                 report_status(out_fd, "AROMA engine", code);
             return code;
@@ -497,6 +533,7 @@ int launcher_main(int argc, char **argv)
         };
         int code = run_child("/tmp/aroma-installer",
                              installer_argv, envp);
+        auto_reboot_if_installed(out_fd);
         if (code != 0)
             report_status(out_fd, "Text installer", code);
         return code;

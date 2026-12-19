@@ -493,3 +493,52 @@ never software reboot to recovery/download). Awaiting
 real-hardware test: expected first signs are the forced
 count line, the wizard upright at 90 degrees, and the
 boot partition verified line during install.
+
+## Build 10: automatic reboot to system
+
+After a successful install the tablet now reboots to the
+system by itself. Nobody has to find **Reboot system
+now** in the recovery menu; missing that manual step is
+what left the sticky PMIC recovery flag set and looped
+the tablet into Download mode.
+
+Mechanism, two independent triggers, both normal reboot
+with no argument (empty reboot cmd, so the kernel
+notifier writes `PM822_BOOT_BY_RECOVERY_DONE` and clears
+the flag; powering off does not):
+
+1. `updater-script` ends, on the success path only (every
+   earlier failure aborts before it), with
+   `install/bin/t110-auto-reboot.sh`. It writes the
+   success marker `/tmp/t110-install-ok`, syncs, and
+   forks a 15-second delayed reboot (`reboot`, then
+   `/system/bin/reboot`, `/sbin/reboot`, then
+   `setprop sys.powerctl reboot` as fallbacks). This
+   fires even if the wizard done screen is never
+   dismissed.
+2. The ELF launcher deletes any stale marker at start,
+   and when the wizard (or the text-installer fallback)
+   exits, checks for the marker. If present it syncs and
+   issues the `RB_AUTOBOOT` reboot syscall itself, so
+   closing the done screen early reboots immediately
+   instead of returning to the recovery menu. If the
+   syscall fails it says so on the recovery screen and
+   the manual **Reboot system now** remains available.
+
+The wizard done screen announces the automatic reboot in
+French and English ("Automatic reboot to system in 15
+seconds. Do not touch anything."), and the updater prints
+the same line. There is no cancel button after flashing:
+the review screen before installation is the last cancel
+point, deliberately, because an optional reboot is the
+step that kept being missed. Recovery entry stays
+hardware keys only (Volume Up + Home + Power); never
+software reboot to recovery or download.
+
+Otherwise build 10 is build 9: no `recovery.img`, no
+RECOVERY/PARAM//misc/BCB write, base boot image
+byte-identical with readback verification, forced
+`touch_rot=90` orientation config, two whole-file signed
+variants. Awaiting real-hardware test: expected sign is
+the done screen, then the tablet restarting into the
+system on its own about 15 seconds later.
