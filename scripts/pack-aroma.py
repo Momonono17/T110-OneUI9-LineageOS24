@@ -387,7 +387,21 @@ def main():
                             "review screen is the last "
                             "cancel point",
                   "announced": "wizard done screen fr/en "
-                               "and updater ui_print"}}
+                               "and updater ui_print",
+                  "volume_down": "build 13: on safe "
+                                 "screens with no write "
+                                 "in progress "
+                                 "(orientation, wipe "
+                                 "confirmation, review, "
+                                 "countdown, failure), "
+                                 "Volume- immediately "
+                                 "issues the normal "
+                                 "RB_AUTOBOOT reboot to "
+                                 "system, never recovery "
+                                 "or download; other "
+                                 "choice and keyboard "
+                                 "screens keep Volume- "
+                                 "as downward navigation"}}
 
     if args.home_wizard:
         aroma_bin = None
@@ -500,6 +514,10 @@ def main():
         assert b"T110 graphical installer starting" in launcher
         assert b"Orientation confirmed" in launcher
         assert b"t110-install-ok" in launcher
+        assert b"Vol bas: reboot systeme" in launcher
+        assert b"Vol-: reboot to system" in launcher
+        assert b"stay in recovery" not in launcher
+        assert b"rester en recovery" not in launcher
         assert b"update-binary-engine" not in launcher
     else:
         assert (b"touch_rot=%d" % DEFAULT_ROTATION_DEG) in launcher
@@ -511,8 +529,11 @@ def main():
     report["launcher"] = {
         "size": len(launcher), "sha256": sha256(launcher),
         "abi": "armeabi-v7a static ELF, no libc",
-        "source": "installer/aroma-launcher.c via "
-                  "scripts/build-aroma-launcher.sh"}
+        "source": ("installer/t110-wizard.c via "
+                   "scripts/build-t110-wizard.sh"
+                   if args.home_wizard else
+                   "installer/aroma-launcher.c via "
+                   "scripts/build-aroma-launcher.sh")}
     updater = aroma_updater_script(
         no_recovery_flash=args.no_recovery_flash).encode()
 

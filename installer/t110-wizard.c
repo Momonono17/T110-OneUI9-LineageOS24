@@ -40,13 +40,19 @@
  *     draws log + progress bar.
  *   - After a successful install the tablet reboots
  *     normally to the system by itself (15 s countdown,
- *     Power for immediate). A normal reboot clears the
- *     sticky PMIC recovery flag that loops this tablet
- *     into Download mode; powering off does not. The
- *     same applies if the user cancels before flashing,
- *     with Volume- as the stay-in-recovery escape hatch.
- *     On install failure nothing reboots automatically:
- *     the error stays on screen.
+ *     Power or Volume- for immediate). A normal reboot
+ *     clears the sticky PMIC recovery flag that loops
+ *     this tablet into Download mode; powering off does
+ *     not. The same applies if the user cancels before
+ *     flashing. On install failure nothing reboots
+ *     automatically: the error stays on screen.
+ *   - Build 13: on safe screens where no partition write
+ *     is in progress (orientation check, wipe
+ *     confirmation, review, countdown and failure
+ *     screens), Volume- immediately issues the same
+ *     normal reboot to system, never recovery/download.
+ *     Other choice and keyboard screens keep Volume-
+ *     as downward navigation.
  *   - If the framebuffer cannot be opened, falls back to
  *     the text installer, like the previous launcher.
  *
@@ -705,12 +711,18 @@ static char g_psk[64];
 static const char *T(const char *fr, const char *en)
 { return g_fr ? fr : en; }
 
+static void reboot_system(void);
+
 /* Choice screen: returns chosen index, or -1 for Back.
  * Tap an option to choose it; Volume moves, Power
- * confirms; Back button at the bottom when allowed. */
+ * confirms; Back button at the bottom when allowed.
+ * On the final pre-flash screens, Volume- is instead an
+ * immediate normal reboot to system; Volume+ still
+ * cycles through the options and touch still works. */
 static int choice_screen(const char *title, const char *body,
                          const char **options, int n_opt,
-                         int initial, int allow_back)
+                         int initial, int allow_back,
+                         int volume_down_reboots)
 {
     int sel = initial;
     for (;;) {
@@ -726,14 +738,27 @@ static int choice_screen(const char *title, const char *body,
         if (allow_back)
             draw_button(36, LH - 120, 200, 76,
                         T("Retour", "Back"), 0);
-        draw_text_center(LH - 36,
-                         T("Volume: choisir  Power: valider",
-                           "Volume: choose  Power: confirm"),
-                         COL_DIM, 1);
+        if (volume_down_reboots) {
+            draw_text_center(LH - 72,
+                             T("Vol haut: choix  Power: valider",
+                               "Vol+: choose  Power: confirm"),
+                             COL_DIM, 1);
+            draw_text_center(LH - 36,
+                             T("Vol bas: reboot systeme",
+                               "Vol-: reboot to system"),
+                             COL_DIM, 1);
+        } else {
+            draw_text_center(LH - 36,
+                             T("Volume: choisir  Power: valider",
+                               "Volume: choose  Power: confirm"),
+                             COL_DIM, 1);
+        }
         fb_flush();
         int tx = 0, ty = 0;
         int act = wait_action(-1, &tx, &ty);
         if (act == ACT_UP) sel = (sel + n_opt - 1) % n_opt;
+        else if (act == ACT_DOWN && volume_down_reboots)
+            reboot_system();
         else if (act == ACT_DOWN) sel = (sel + 1) % n_opt;
         else if (act == ACT_OK) return sel;
         else if (act == ACT_TAP) {
@@ -1030,10 +1055,10 @@ static void reboot_system(void)
     sys4(SYS_reboot, 0xfee1dead, 672274793, 0x1234567, 0);
 }
 
-/* Countdown screen before auto-reboot. Power reboots
- * now; Volume- stays in recovery when allow_stay. */
+/* Countdown screen before auto-reboot. Power, Home,
+ * touch or Volume- reboot to system immediately. */
 static void countdown_reboot(const char *title,
-                             const char *body, int allow_stay)
+                             const char *body)
 {
     int secs;
     for (secs = 15; secs > 0; secs--) {
@@ -1049,30 +1074,37 @@ static void countdown_reboot(const char *title,
                          T("Power: redemarrer maintenant",
                            "Power: reboot now"),
                          COL_DIM, 1);
-        if (allow_stay)
-            draw_text_center(LH - 80,
-                             T("Volume bas: rester en recovery",
-                               "Volume down: stay in recovery"),
-                             COL_DIM, 1);
+        draw_text_center(LH - 80,
+                         T("Vol bas: reboot systeme",
+                           "Vol-: reboot to system"),
+                         COL_DIM, 1);
         fb_flush();
         int tx = 0, ty = 0;
         int act = wait_action(1000, &tx, &ty);
-        if (act == ACT_OK || act == ACT_TAP) break;
-        if (allow_stay && act == ACT_DOWN) return;
+        if (act == ACT_OK || act == ACT_TAP ||
+            act == ACT_DOWN)
+            break;
     }
     reboot_system();
-    /* Reboot syscall failed: stay on screen with advice. */
-    screen_header(title);
-    draw_body(36, 160, LW - 72,
-              T("Redemarrage automatique impossible. "
-                "Choisissez Reboot system now dans le "
-                "recovery.",
-                "Automatic reboot failed. Choose "
-                "Reboot system now in recovery."),
-              COL_ERR);
-    fb_flush();
-    int tx = 0, ty = 0;
-    wait_action(-1, &tx, &ty);
+    /* Reboot syscall failed: stay on screen with advice.
+     * Volume- retries the normal system reboot; Power,
+     * Home or touch returns to the recovery menu. */
+    for (;;) {
+        screen_header(title);
+        draw_body(36, 160, LW - 72,
+                  T("Redemarrage automatique impossible.\n\n"
+                    "Vol bas: reboot systeme\n"
+                    "Power: retour recovery",
+                    "Automatic reboot failed.\n\n"
+                    "Vol-: reboot to system\n"
+                    "Power: back to recovery"),
+                  COL_ERR);
+        fb_flush();
+        int tx = 0, ty = 0;
+        int act = wait_action(-1, &tx, &ty);
+        if (act == ACT_DOWN) reboot_system();
+        else if (act == ACT_OK || act == ACT_TAP) return;
+    }
 }
 
 /* ---- main flow ---- */
@@ -1097,7 +1129,9 @@ int wizard_main(int argc, char **argv)
     char **envp = argv + argc + 1;
     sys3(SYS_unlink, (int)"/tmp/t110-install-ok", 0, 0);
     report("T110 graphical installer starting "
-           "(home-made portrait wizard, build 11).");
+           "(home-made portrait wizard, build 13; "
+           "Volume down reboots to system on safe "
+           "screens).");
 
     if (fb_open() != 0) {
         report("Framebuffer unavailable, text installer "
@@ -1143,13 +1177,16 @@ int wizard_main(int argc, char **argv)
                   "Volume haut pour retourner l'ecran.\n\n"
                   "If this text is upside down, press "
                   "Volume up to flip the screen.\n\n"
-                  "Power / Home : OK, texte droit.",
+                  "Power / Home : OK, texte droit.\n\n"
+                  "Vol bas: reboot systeme\n"
+                  "Vol-: reboot to system",
                   COL_TEXT);
         draw_button(140, LH - 220, LW - 280, 92, "OK", 1);
         fb_flush();
         int tx = 0, ty = 0;
         int act = wait_action(-1, &tx, &ty);
-        if (act == ACT_UP || act == ACT_DOWN) g_flip = !g_flip;
+        if (act == ACT_UP) g_flip = !g_flip;
+        else if (act == ACT_DOWN) reboot_system();
         else if (act == ACT_OK) break;
         else if (act == ACT_TAP &&
                  tx >= 140 && tx < LW - 140 &&
@@ -1165,7 +1202,7 @@ int wizard_main(int argc, char **argv)
         int c = choice_screen(
             "Langue / Language",
             "Choisissez la langue / Choose language :",
-            opts, 2, 0, 0);
+            opts, 2, 0, 0, 0);
         g_fr = (c == 0);
     }
 
@@ -1183,7 +1220,7 @@ int wizard_main(int argc, char **argv)
                 T("Systeme et boot ; recovery installe "
                   "conserve.",
                   "System and boot; installed recovery kept."),
-                opts, 2, g_mode_full ? 0 : 1, 0);
+                opts, 2, g_mode_full ? 0 : 1, 0, 0);
             g_mode_full = (c == 0);
             step = 1;
         } else if (step == 1) {
@@ -1197,7 +1234,7 @@ int wizard_main(int argc, char **argv)
                   "stockage interne garde.",
                   "Wipe: apps and settings erased, "
                   "internal storage kept."),
-                opts, 2, g_wipe ? 0 : 1, 1);
+                opts, 2, g_wipe ? 0 : 1, 1, 0);
             if (c < 0) { step = 0; continue; }
             g_wipe = (c == 0);
             step = 2;
@@ -1212,7 +1249,7 @@ int wizard_main(int argc, char **argv)
                   "boot et le debug Wi-Fi.",
                   "SSID and password for first boot and "
                   "Wi-Fi debug."),
-                opts, 2, g_wifi ? 0 : 1, 1);
+                opts, 2, g_wifi ? 0 : 1, 1, 0);
             if (c < 0) { step = 1; continue; }
             g_wifi = (c == 0);
             step = 3;
@@ -1253,7 +1290,7 @@ int wizard_main(int argc, char **argv)
               "Stockage interne garde.",
               "Apps and settings will be erased. "
               "Internal storage kept."),
-            opts, 2, 0, 0);
+            opts, 2, 0, 0, 1);
         if (c == 1) {
             countdown_reboot(
                 T("Annule", "Cancelled"),
@@ -1262,8 +1299,7 @@ int wizard_main(int argc, char **argv)
                   "effacer le flag PMIC.",
                   "Nothing was flashed. Automatic "
                   "reboot to system to clear the "
-                  "PMIC flag."),
-                1);
+                  "PMIC flag."));
             return 1;
         }
     }
@@ -1295,7 +1331,7 @@ int wizard_main(int argc, char **argv)
         opts[0] = T("Installer maintenant", "Install now");
         opts[1] = T("Annuler", "Cancel");
         int c = choice_screen(T("Recapitulatif", "Review"),
-                              body, opts, 2, 0, 0);
+                              body, opts, 2, 0, 0, 1);
         if (c == 1) {
             countdown_reboot(
                 T("Annule", "Cancelled"),
@@ -1304,8 +1340,7 @@ int wizard_main(int argc, char **argv)
                   "effacer le flag PMIC.",
                   "Nothing was flashed. Automatic "
                   "reboot to system to clear the "
-                  "PMIC flag."),
-                1);
+                  "PMIC flag."));
             return 1;
         }
     }
@@ -1328,8 +1363,7 @@ int wizard_main(int argc, char **argv)
               "Installation complete. Automatic "
               "reboot to system, it clears the PMIC "
               "flag. Do not touch anything, do not "
-              "power off."),
-            0);
+              "power off."));
         return 0;
     }
     if (marker >= 0) xclose(marker);
@@ -1337,23 +1371,27 @@ int wizard_main(int argc, char **argv)
     draw_body(36, 160, LW - 72,
               T("L'installation a echoue, rien ne "
                 "redemarre tout seul. Photo de cet "
-                "ecran, puis Reboot system now dans "
-                "le recovery pour effacer le flag "
-                "PMIC. Jamais de redemarrage logiciel "
+                "ecran.\n\n"
+                "Vol bas: reboot systeme\n"
+                "Power: retour recovery\n\n"
+                "Jamais de redemarrage logiciel "
                 "vers recovery ou download.",
                 "Install failed, nothing reboots by "
-                "itself. Photo this screen, then "
-                "Reboot system now in recovery to "
-                "clear the PMIC flag. Never software "
-                "reboot to recovery or download."),
+                "itself. Photo this screen.\n\n"
+                "Vol-: reboot to system\n"
+                "Power: back to recovery\n\n"
+                "Never software reboot to recovery "
+                "or download."),
               COL_ERR);
     int i;
     for (i = 0; i < log_n; i++)
         draw_text(36, 520 + i * 34, log_lines[i], COL_DIM, 1);
     fb_flush();
-    {
+    for (;;) {
         int tx = 0, ty = 0;
-        wait_action(-1, &tx, &ty);
+        int act = wait_action(-1, &tx, &ty);
+        if (act == ACT_DOWN) reboot_system();
+        else if (act == ACT_OK || act == ACT_TAP) break;
     }
     return 1;
 }

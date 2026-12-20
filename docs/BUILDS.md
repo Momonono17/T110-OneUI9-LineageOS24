@@ -221,3 +221,41 @@ unchanged byte-identical.
   `7e912d57...045b2`; system payload
   `system.new.dat.br` SHA-256
   `43513518505f89e283de24702e862014b64348c49afa227e7d9d55032eac4fba`.
+
+Build 13 variants (2026-12-20, Volume- system reboot,
+untested on hardware):
+
+Volume- now immediately issues the normal `RB_AUTOBOOT`
+reboot to system on safe installer screens where no
+partition write is in progress: orientation check, wipe
+confirmation, review, countdown (cancelled or done), and
+failure. It never requests recovery or download mode, so
+the kernel reboot notifier clears the sticky PMIC flag.
+French/English help is shown on those screens
+(`Vol bas: reboot systeme` / `Vol-: reboot to system`).
+Other choice screens and the Wi-Fi keyboard keep Volume-
+as downward navigation; Volume+, Power, Home and touch
+are unchanged. This replaces the countdown screen's old
+Volume- stay-in-recovery action. Entry-by-entry comparison
+against build 12 proves only
+`META-INF/com/google/android/update-binary` changed:
+29,324 bytes, SHA-256
+`4678c247cb983b0f04ebf750392ff954bd8a4221764b720ef0530ea8a926d273`,
+to 29,932 bytes, SHA-256
+`62a9118d975ff8b010d1e9697e01633c3003933ede34e8f96454f32a85a940f2`.
+System payload, updater script and boot image are
+byte-identical to build 12.
+
+- `t110-oneui9-build13-aroma.zip` — project key.
+  970,265,094 bytes, SHA-256
+  `93c4f7f8a1ca9e60ddb34b8de12ca7f49c1e0a722d28d38ae3dc360d89e53a98`.
+- `t110-oneui9-build13-aroma-losrecovery.zip` — public
+  AOSP testkey. 970,265,485 bytes, SHA-256
+  `3f0cea7d195310f018f61c363bc78b664d79c381d9dd6712c85df327644f0a78`.
+- Signed regions byte-identical:
+  `61e7f98981cd97057cb30a3903b77ca63d13d6711585034ad18f59cf12c344f3`.
+- No `recovery.img`; no RECOVERY, PARAM, /misc or BCB
+  write in the updater script; `boot.img` base
+  byte-identical `7e912d57...045b2`; system payload
+  `system.new.dat.br` SHA-256
+  `43513518505f89e283de24702e862014b64348c49afa227e7d9d55032eac4fba`.
