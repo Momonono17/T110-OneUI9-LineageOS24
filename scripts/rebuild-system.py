@@ -52,6 +52,7 @@ import shutil
 import struct
 import subprocess
 import tarfile
+import zipfile
 
 SYSTEM_PARTITION = 1594884096
 BLOCK = 4096
@@ -110,7 +111,32 @@ def main():
                         "--preserve", args.base_system_img],
                        check=True, capture_output=True)
 
+    def assert_armv7_only(src, rel):
+        # Architecture guard (docs/ARCHITECTURE-AUDIT.md): the
+        # PXA986 is 32-bit ARMv7 only, so nothing this project
+        # adds may carry an ELF64 or a non-armeabi-v7a native
+        # library. Multi-arch APKs go through
+        # scripts/strip-apk-abis.py first.
+        if rel.endswith(".so"):
+            with open(src, "rb") as fh:
+                head = fh.read(20)
+            assert head[:4] == b"\x7fELF" and head[4] == 1, \
+                f"{rel}: not a 32-bit ELF"
+            assert struct.unpack("<H", head[18:20])[0] == 40, \
+                f"{rel}: not an ARM ELF"
+        if rel.endswith((".apk", ".jar")):
+            with zipfile.ZipFile(src) as zf:
+                for name in zf.namelist():
+                    if name.startswith("lib/") and \
+                            name.endswith(".so"):
+                        abi = name.split("/")[1]
+                        assert abi == "armeabi-v7a", (
+                            f"{rel}: {name} is not armeabi-v7a; "
+                            "strip it with "
+                            "scripts/strip-apk-abis.py")
+
     def put(src, rel):
+        assert_armv7_only(src, rel)
         dst = os.path.join(rootfs, rel)
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         shutil.copyfile(src, dst)

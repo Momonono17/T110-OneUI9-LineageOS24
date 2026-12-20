@@ -20,6 +20,7 @@
 
 OUT=/data/media/0/t110-boot-logcat.txt
 ADBFILE=/data/media/0/t110-adb-wifi.txt
+KMSGFILE=/data/media/0/t110-last-kmsg.txt
 DEADLINE=$(( $(date +%s) + 1200 ))
 
 # ADB over Wi-Fi, fixed port 5555, enabled early so the tablet
@@ -48,12 +49,39 @@ mkdir -p /data/media/0 2>/dev/null
 # Rotate the previous boot's log aside, keep exactly one.
 [ -f "$OUT" ] && mv -f "$OUT" "$OUT.prev" 2>/dev/null
 
+# Previous-boot kernel crash log, if the kernel kept one:
+# /proc/last_kmsg on old kernels, pstore/ramoops on 4.19.
+# This is the file that names the exact crash (for example
+# "Attempted to kill init") after a bootloop into Download
+# mode, readable from shared storage with no PC and no ADB.
+# Bounded: last 2000 lines per source. Best effort only; on
+# this kernel the sources may simply not exist.
+{
+  echo "=== T110 previous-boot kernel log ==="
+  echo "date: $(date)"
+  found=0
+  for src in /proc/last_kmsg /sys/fs/pstore/console-ramoops \
+             /sys/fs/pstore/dmesg-ramoops-0 \
+             /sys/fs/pstore/dmesg-ramoops-1; do
+    if [ -r "$src" ]; then
+      echo "=== $src ==="
+      tail -n 2000 "$src" 2>/dev/null
+      found=1
+    fi
+  done
+  [ "$found" = "0" ] && \
+    echo "no last_kmsg or pstore source readable this boot"
+} > "$KMSGFILE" 2>/dev/null
+chmod 0664 "$KMSGFILE" 2>/dev/null
+chown 1023:1023 "$KMSGFILE" 2>/dev/null
+
 {
   echo "=== T110 verbose boot log ==="
   echo "date: $(date)"
   getprop ro.build.fingerprint
   getprop ro.build.version.oneui
   uname -a
+  echo "previous-boot kernel log: /sdcard/t110-last-kmsg.txt"
   echo "=== dmesg at capture start ==="
   dmesg 2>/dev/null | tail -n 500
   echo "=== logcat (all buffers) ==="

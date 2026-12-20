@@ -31,6 +31,13 @@ reset cannot remove it. It writes:
 
 - `/sdcard/t110-boot-logcat.txt` — current boot
 - `/sdcard/t110-boot-logcat.txt.prev` — previous boot
+- `/sdcard/t110-last-kmsg.txt` — previous-boot kernel log
+  (build 12): `/proc/last_kmsg` and
+  `/sys/fs/pstore/console-ramoops` / `dmesg-ramoops-*`,
+  last 2,000 lines each, best effort. This is the file that
+  names the exact kernel crash after a bootloop into Download
+  mode, with no PC and no ADB. If no source is readable on
+  this kernel, the file says so instead of being absent.
 
 Contents: build fingerprint, One UI property, kernel
 version, a dmesg snapshot, then all logcat buffers in

@@ -185,3 +185,39 @@ failure keeps the error on screen with instructions.
   `7e912d57...045b2` in both, readback-verified at
   install as before. System payload unchanged from
   build 10.
+
+Build 12 variants (2026-12-20, architecture audit fix,
+untested on hardware):
+
+Full audit in docs/ARCHITECTURE-AUDIT.md. Build 11 tree
+compared file by file against the base system image: 7,072
+entries unchanged, 28 added, 8 removed, 4 changed. Kernel,
+ramdisk, init, linker, zygote (app_process32), surfaceflinger
+and servicemanager are base byte-identical ELF32 ARM; no
+lib64, linker64 or app_process64 exists. The only AArch64
+bytes in the added payload were inert multi-arch APK entries
+never loaded on this tablet: One UI Home (3 arm64-v8a
+libraries) and the Magisk manager (arm64-v8a, x86, x86_64).
+Build 12 strips every non-armeabi-v7a native library from
+those two APKs (scripts/strip-apk-abis.py, re-signed testkey,
+apksigner-verified; One UI Home certificate changes from
+Samsung to testkey), rebuild-system.py now refuses any
+non-ARMv7 native payload, and the boot log captures the
+previous-boot kernel log (/proc/last_kmsg, pstore/ramoops)
+to /sdcard/t110-last-kmsg.txt. Exactly three files differ
+from the build 11 system tree: the two stripped APKs and
+system/bin/t110-bootlog.sh. Installer wizard and boot image
+unchanged byte-identical.
+
+- `t110-oneui9-build12-aroma.zip` — project key.
+  970,264,486 bytes, SHA-256
+  `020ce4a10cb2b07906d2ede90b96487f9d378c45983f6a89c01bffd6e13d6c25`.
+- `t110-oneui9-build12-aroma-losrecovery.zip` — public AOSP
+  testkey. 970,264,877 bytes, SHA-256
+  `55beb40b832bf5b1d106baf632113985d0f01c5f8f553d4641e2e2752e23ace5`.
+- Signed regions byte-identical:
+  `c3cf8be98e2f802ae9e110ef2df86c1e4df280bf9bb8922117fec372f2310500`.
+- No `recovery.img`; `boot.img` base byte-identical
+  `7e912d57...045b2`; system payload
+  `system.new.dat.br` SHA-256
+  `43513518505f89e283de24702e862014b64348c49afa227e7d9d55032eac4fba`.
