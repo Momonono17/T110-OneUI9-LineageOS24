@@ -93,6 +93,5 @@ recovery/Download. See `docs/RECOVERY.md`.
 - **UN1CA** — inspiration for the custom settings menu and the extra
   features; the idea of adding all these options came from them
 
-This project was built with AI assistance. Tested and untested parts
-are labelled as such in the docs; nothing here is presented as working
-until it has booted on real hardware.
+Tested and untested parts are labelled as such in the docs; nothing
+here is presented as working until it has booted on real hardware.
