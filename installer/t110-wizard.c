@@ -76,6 +76,21 @@
  *     back to the text installer with the documented
  *     defaults (full install, wipe data keeping internal
  *     storage, Wi-Fi skipped), announced on screen.
+ *   - Build 16: real-hardware test of build 15 stopped
+ *     right after the "Orientation confirmed" log line.
+ *     Probable cause: reporting that line on the recovery
+ *     output fd makes TWRP repaint its console over the
+ *     language screen the wizard just drew, and TWRP
+ *     also receives the same keys (Power toggles its
+ *     screen blank), so the wizard waited invisibly on
+ *     the language screen. The wizard now grabs every
+ *     input device exclusively (EVIOCGRAB, released by
+ *     the kernel when the process exits), drains pending
+ *     input at screen transitions, redraws the current
+ *     screen every 400 ms while waiting so a recovery
+ *     repaint can never cover it for long, and logs a
+ *     heartbeat to /tmp/t110-wizard.log while a screen
+ *     waits. No screen waits silently or invisibly.
  *
  * Build: scripts/build-t110-wizard.sh.
  */
@@ -210,6 +225,18 @@ static void write_all(int fd, const char *buf, int n)
     }
 }
 static int g_out_fd = -1;
+/* Log to the tmp file only. Unlike report(), this does
+ * not write ui_print on the recovery fd, so it cannot
+ * make TWRP repaint its console over the wizard. */
+static void log_file(const char *msg)
+{
+    int lfd = xopen("/tmp/t110-wizard.log", 0101 | 02000, 0644);
+    if (lfd >= 0) {
+        write_all(lfd, msg, slen(msg));
+        write_all(lfd, "\n", 1);
+        xclose(lfd);
+    }
+}
 static void report(const char *msg)
 {
     if (g_out_fd > 0) {
@@ -220,12 +247,7 @@ static void report(const char *msg)
     write_all(2, "t110-wizard: ", 13);
     write_all(2, msg, slen(msg));
     write_all(2, "\n", 1);
-    int lfd = xopen("/tmp/t110-wizard.log", 0101 | 02000, 0644);
-    if (lfd >= 0) {
-        write_all(lfd, msg, slen(msg));
-        write_all(lfd, "\n", 1);
-        xclose(lfd);
-    }
+    log_file(msg);
 }
 static void sleep_ms(int ms)
 {
@@ -563,8 +585,30 @@ static void input_open(void)
                 touch_maxy = absinfo[2];
             }
         }
+        /* Exclusive grab: TWRP must not also receive the
+         * keys (its Power handling blanks the panel) or
+         * the touches while the wizard is on screen. The
+         * kernel releases the grab when this process
+         * exits, including the text-fallback path. */
+        if (sys3(SYS_ioctl, fd, 0x40044590 /*EVIOCGRAB*/,
+                 1) < 0)
+            log_file("Input grab failed on one device.");
         in_fds[in_n++] = fd;
     }
+}
+
+/* Drop pending input at a screen transition so a key
+ * release, a repeat, or the tail of a tap cannot act on
+ * the next screen. */
+static void drain_input(void)
+{
+    int i;
+    u8 ev[16];
+    for (i = 0; i < in_n; i++)
+        while (xread(in_fds[i], ev, 16) == 16) { }
+    touch_down = 0;
+    touch_raw_x = -1;
+    touch_raw_y = -1;
 }
 
 /* Raw sensor point to logical portrait point. The sensor
@@ -620,6 +664,7 @@ static int wait_action(int timeout_ms, int *tap_x, int *tap_y)
         int r = sys6(SYS_select, maxfd + 1, (int)rfds, 0, 0,
                      (int)tv, 0);
         if (r <= 0) {
+            if (r < 0) sleep_ms(10);
             waited += 100;
             if (timeout_ms >= 0 && waited >= timeout_ms)
                 return ACT_TIMEOUT;
@@ -670,6 +715,14 @@ static int wait_action(int timeout_ms, int *tap_x, int *tap_y)
                 }
             }
         }
+        /* Events arrived but none was an action (key
+         * releases, touch moves, sensor noise): count
+         * the time anyway so a timeout always fires,
+         * and do not spin on an event flood. */
+        sleep_ms(5);
+        waited += 5;
+        if (timeout_ms >= 0 && waited >= timeout_ms)
+            return ACT_TIMEOUT;
     }
 }
 
@@ -822,6 +875,8 @@ static int choice_screen(const char *title, const char *body,
                          int volume_down_reboots)
 {
     int sel = initial;
+    int heart = 0;
+    log_file(title);
     for (;;) {
         screen_header(title);
         int y = draw_body(36, 130, LW - 72, body, COL_DIM) + 18;
@@ -852,20 +907,35 @@ static int choice_screen(const char *title, const char *body,
         }
         fb_flush();
         int tx = 0, ty = 0;
-        int act = wait_action(-1, &tx, &ty);
+        /* 400 ms slices with a redraw each time: a TWRP
+         * console repaint after a ui_print line can cover
+         * this screen, the redraw wins it back. */
+        int act = wait_action(400, &tx, &ty);
+        if (act == ACT_TIMEOUT) {
+            if (++heart >= 25) {
+                heart = 0;
+                log_file("Still waiting on choice screen.");
+            }
+            continue;
+        }
+        heart = 0;
         if (act == ACT_UP) sel = (sel + n_opt - 1) % n_opt;
         else if (act == ACT_DOWN && volume_down_reboots)
             reboot_system();
         else if (act == ACT_DOWN) sel = (sel + 1) % n_opt;
-        else if (act == ACT_OK) return sel;
+        else if (act == ACT_OK) { drain_input(); return sel; }
         else if (act == ACT_TAP) {
             for (i = 0; i < n_opt; i++)
                 if (tx >= 36 && tx < LW - 36 &&
-                    ty >= opt_y[i] && ty < opt_y[i] + 84)
+                    ty >= opt_y[i] && ty < opt_y[i] + 84) {
+                    drain_input();
                     return i;
+                }
             if (allow_back && tx >= 36 && tx < 236 &&
-                ty >= LH - 120 && ty < LH - 44)
+                ty >= LH - 120 && ty < LH - 44) {
+                drain_input();
                 return -1;
+            }
         }
     }
 }
@@ -882,8 +952,10 @@ static int keyboard_screen(const char *title, const char *body,
         "!@#$%^&*()", "QWERTYUIOP", "ASDFGHJKL+", "ZXCVBNM~,"
     };
     int upper = 0;
+    int heart = 0;
     int focus = 0; /* 0..39 keys, 40 shift, 41 space, 42 del,
                       43 back, 44 ok */
+    log_file(title);
     for (;;) {
         screen_header(title);
         int y = draw_body(36, 130, LW - 72, body, COL_DIM) + 10;
@@ -923,7 +995,15 @@ static int keyboard_screen(const char *title, const char *body,
                          COL_DIM, 1);
         fb_flush();
         int tx = 0, ty = 0;
-        int act = wait_action(-1, &tx, &ty);
+        int act = wait_action(400, &tx, &ty);
+        if (act == ACT_TIMEOUT) {
+            if (++heart >= 25) {
+                heart = 0;
+                log_file("Still waiting on keyboard screen.");
+            }
+            continue;
+        }
+        heart = 0;
         int pressed = -1;
         if (act == ACT_UP) focus = (focus + 44) % 45;
         else if (act == ACT_DOWN) focus = (focus + 1) % 45;
@@ -958,8 +1038,8 @@ static int keyboard_screen(const char *title, const char *body,
             if (len < maxlen) { buf[len] = ' '; buf[len + 1] = 0; }
         } else if (pressed == 42) {
             if (len > 0) buf[len - 1] = 0;
-        } else if (pressed == 43) return -1;
-        else if (pressed == 44) return 0;
+        } else if (pressed == 43) { drain_input(); return -1; }
+        else if (pressed == 44) { drain_input(); return 0; }
     }
 }
 
@@ -1221,7 +1301,7 @@ static void countdown_reboot(const char *title,
                   COL_ERR);
         fb_flush();
         int tx = 0, ty = 0;
-        int act = wait_action(-1, &tx, &ty);
+        int act = wait_action(400, &tx, &ty);
         if (act == ACT_DOWN) reboot_system();
         else if (act == ACT_OK || act == ACT_TAP) return;
     }
@@ -1296,7 +1376,7 @@ int wizard_main(int argc, char **argv)
     char **envp = argv + argc + 1;
     sys3(SYS_unlink, (int)"/tmp/t110-install-ok", 0, 0);
     report("T110 graphical installer starting "
-           "(home-made portrait wizard, build 15; "
+           "(home-made portrait wizard, build 16; "
            "Volume down reboots to system with "
            "recovery_done on safe screens).");
 
@@ -1308,41 +1388,55 @@ int wizard_main(int argc, char **argv)
     if (in_n == 0)
         return text_fallback(zip_path, argv, envp,
                              "No input device available.");
-    /* 1. Orientation check: flip until upright. */
-    for (;;) {
-        screen_header("T110 One UI 9.0");
-        draw_text_center(200, "^", COL_ACCENT, 3);
-        draw_body(36, 330, LW - 72,
-                  "Si ce texte est a l'envers, appuyez sur "
-                  "Volume haut pour retourner l'ecran.\n\n"
-                  "If this text is upside down, press "
-                  "Volume up to flip the screen.\n\n"
-                  "Power / Home : OK, texte droit.\n\n"
-                  "Vol bas: reboot systeme\n"
-                  "Vol-: reboot to system",
-                  COL_TEXT);
-        draw_button(140, LH - 220, LW - 280, 92, "OK", 1);
-        fb_flush();
-        report("Framebuffer first frame drawn, waiting for "
-               "orientation answer (30 s, then text "
-               "installer fallback).");
-        int tx = 0, ty = 0;
-        int act = wait_action(30000, &tx, &ty);
-        if (act == ACT_TIMEOUT)
-            return text_fallback(
-                zip_path, argv, envp,
-                "No orientation answer in 30 seconds, "
-                "screen may be invisible under TWRP.");
-        if (act == ACT_UP) g_flip = !g_flip;
-        else if (act == ACT_DOWN) reboot_system();
-        else if (act == ACT_OK) break;
-        else if (act == ACT_TAP &&
-                 tx >= 140 && tx < LW - 140 &&
-                 ty >= LH - 220 && ty < LH - 128)
-            break;
+    /* 1. Orientation check: flip until upright. The
+     * screen redraws every 400 ms so a TWRP console
+     * repaint cannot cover it; 30 seconds without an
+     * answer falls back to the text installer. */
+    report("Framebuffer first frame drawn, waiting for "
+           "orientation answer (30 s, then text "
+           "installer fallback).");
+    {
+        int waited_ms = 0;
+        for (;;) {
+            screen_header("T110 One UI 9.0");
+            draw_text_center(200, "^", COL_ACCENT, 3);
+            draw_body(36, 330, LW - 72,
+                      "Si ce texte est a l'envers, appuyez sur "
+                      "Volume haut pour retourner l'ecran.\n\n"
+                      "If this text is upside down, press "
+                      "Volume up to flip the screen.\n\n"
+                      "Power / Home : OK, texte droit.\n\n"
+                      "Vol bas: reboot systeme\n"
+                      "Vol-: reboot to system",
+                      COL_TEXT);
+            draw_button(140, LH - 220, LW - 280, 92, "OK", 1);
+            fb_flush();
+            int tx = 0, ty = 0;
+            int act = wait_action(400, &tx, &ty);
+            if (act == ACT_TIMEOUT) {
+                waited_ms += 400;
+                if (waited_ms >= 30000)
+                    return text_fallback(
+                        zip_path, argv, envp,
+                        "No orientation answer in 30 "
+                        "seconds, screen may be "
+                        "invisible under TWRP.");
+                continue;
+            }
+            if (act == ACT_UP) g_flip = !g_flip;
+            else if (act == ACT_DOWN) reboot_system();
+            else if (act == ACT_OK) break;
+            else if (act == ACT_TAP &&
+                     tx >= 140 && tx < LW - 140 &&
+                     ty >= LH - 220 && ty < LH - 128)
+                break;
+        }
     }
-    report(g_flip ? "Orientation confirmed (flipped)."
-                  : "Orientation confirmed (base).");
+    drain_input();
+    report(g_flip ? "Orientation confirmed (flipped), "
+                    "language screen next."
+                  : "Orientation confirmed (base), "
+                    "language screen next.");
 
     /* 2. Language. */
     {
@@ -1515,6 +1609,7 @@ int wizard_main(int argc, char **argv)
         return 0;
     }
     if (marker >= 0) xclose(marker);
+    for (;;) {
     screen_header(T("Echec", "Failed"));
     draw_body(36, 160, LW - 72,
               T("L'installation a echoue, rien ne "
@@ -1535,11 +1630,12 @@ int wizard_main(int argc, char **argv)
     for (i = 0; i < log_n; i++)
         draw_text(36, 520 + i * 34, log_lines[i], COL_DIM, 1);
     fb_flush();
-    for (;;) {
+    {
         int tx = 0, ty = 0;
-        int act = wait_action(-1, &tx, &ty);
+        int act = wait_action(400, &tx, &ty);
         if (act == ACT_DOWN) reboot_system();
         else if (act == ACT_OK || act == ACT_TAP) break;
+    }
     }
     return 1;
 }

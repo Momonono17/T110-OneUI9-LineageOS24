@@ -359,7 +359,7 @@ def main():
                                "(0xa0), not 0x0c: powering "
                                "off does not clear the "
                                "sticky flag",
-                  "procedure": "build 15 wizard "
+                  "procedure": "build 16 wizard "
                                "reboots to system by "
                                "itself 15 seconds after "
                                "a successful install "
@@ -518,7 +518,9 @@ def main():
         assert b"Vol-: reboot to system" in launcher
         assert b"Framebuffer first frame drawn" in launcher
         assert b"Text installer fallback" in launcher
-        assert b"build 15" in launcher
+        assert b"build 16" in launcher
+        assert b"language screen next" in launcher
+        assert b"Still waiting on choice screen" in launcher
         assert b"stay in recovery" not in launcher
         assert b"rester en recovery" not in launcher
         assert b"update-binary-engine" not in launcher

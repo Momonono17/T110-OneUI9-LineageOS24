@@ -358,3 +358,44 @@ byte-identical to build 14.
 - No `recovery.img`; no RECOVERY, PARAM, /misc or BCB
   write in the updater script; `boot.img` base
   byte-identical `7e912d57...045b2`.
+
+Build 16 variants (2026-12-20, orientation-transition
+fix, untested on hardware):
+
+Real-hardware test of build 15 installed from TWRP:
+stopped right after the "Orientation confirmed (base)"
+log line, never reaching a usable language screen.
+Probable cause: reporting that line on the recovery
+output fd makes TWRP repaint its console over the
+language screen the wizard had just drawn, and TWRP
+also receives the same keys (Power toggles its screen
+blank), so the wizard waited invisibly. Build 16 grabs
+every input device exclusively (EVIOCGRAB, released by
+the kernel when the process exits), drains pending
+input at screen transitions, redraws the current
+screen every 400 ms while waiting (choice, keyboard,
+orientation and failure screens) so a recovery repaint
+can never cover it for long, logs a heartbeat to
+/tmp/t110-wizard.log while a screen waits, and counts
+unrecognized input events toward wait timeouts so a
+timeout always fires. The orientation screen keeps its
+30-second text-installer fallback. Entry-by-entry
+comparison against build 15 proves only
+`META-INF/com/google/android/update-binary` changed:
+32,332 bytes, SHA-256 `c37deb30...9c5b`, to 33,224
+bytes, SHA-256
+`4aef45b7420dbac051f2997ebe41be8b603c94046f3f72f35bd395d34c917b3b`.
+System payload, updater script and boot image are
+byte-identical to build 15.
+
+- `t110-oneui9-build16-aroma.zip` — project key.
+  970,267,957 bytes, SHA-256
+  `f01a3be87fed910fa84a814136f0a6dcb3e8c0fd84d7d188b59c78a8082df19d`.
+- `t110-oneui9-build16-aroma-losrecovery.zip` — public
+  AOSP testkey. 970,268,348 bytes, SHA-256
+  `25e4d47f1ebcee149cd8fd738514ccff022b2d23dbdbcd27545aed6fc33ca499`.
+- Signed regions byte-identical:
+  `4856f2d8364c89cf8ae588fc8e30aa27d9ff6e139ae32ea23ebba801fcfa7a7c`.
+- No `recovery.img`; no RECOVERY, PARAM, /misc or BCB
+  write in the updater script; `boot.img` base
+  byte-identical `7e912d57...045b2`.
