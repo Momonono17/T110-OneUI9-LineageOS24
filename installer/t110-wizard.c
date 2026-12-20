@@ -61,8 +61,21 @@
  *     relying on a null command taking the same default.
  *     RB_AUTOBOOT remains as a fallback and a failed
  *     syscall is reported with its errno.
- *   - If the framebuffer cannot be opened, falls back to
- *     the text installer, like the previous launcher.
+ *   - Build 15: TWRP owns the display when the ZIP is
+ *     installed from TWRP. Real-hardware test of build 13
+ *     stopped after the "Framebuffer" log line with the
+ *     TWRP console still visible: the wizard drew into
+ *     framebuffer page 0 while TWRP displayed another
+ *     page (double buffering, yoffset), and then waited
+ *     forever for input on an invisible screen. The
+ *     wizard now logs every framebuffer step, unblanks,
+ *     draws into every virtual page, pans the display
+ *     back to page 0, and never waits silently: no input
+ *     device, a failed framebuffer step, or 30 seconds
+ *     without an answer on the orientation screen falls
+ *     back to the text installer with the documented
+ *     defaults (full install, wipe data keeping internal
+ *     storage, Wi-Fi skipped), announced on screen.
  *
  * Build: scripts/build-t110-wizard.sh.
  */
@@ -230,34 +243,98 @@ static u32 canvas[LW * LH];
 static u8 *fb_mem;
 static int fb_w, fb_h, fb_stride, fb_bpp;
 static int fb_roff, fb_rlen, fb_goff, fb_glen, fb_boff, fb_blen;
+static int fb_fd = -1;
+static int fb_yoffset, fb_yres_virtual;
+static u32 fb_smem_len;
+static u8 fb_var[160];
 static int g_flip; /* 0: base rotation, 1: rotated 180 more */
 
 #include "t110-font.h"
 
+static void report_num(const char *label, int value)
+{
+    char buf[96];
+    int n = 0;
+    const char *p;
+    for (p = label; *p && n < 80; p++) buf[n++] = *p;
+    if (value < 0) { buf[n++] = '-'; value = -value; }
+    char rev[12];
+    int m = 0;
+    if (value == 0) rev[m++] = '0';
+    while (value > 0) {
+        rev[m++] = (char)('0' + value % 10);
+        value = idiv(value, 10);
+    }
+    while (m > 0) buf[n++] = rev[--m];
+    buf[n] = 0;
+    report(buf);
+}
+
 static int fb_open(void)
 {
-    static u8 var[160], fix[80];
-    int fd = xopen("/dev/graphics/fb0", O_RDWR, 0);
-    if (fd < 0) fd = xopen("/dev/fb0", O_RDWR, 0);
-    if (fd < 0) return -1;
-    if (sys3(SYS_ioctl, fd, 0x4600, (int)var) < 0) return -1;
-    if (sys3(SYS_ioctl, fd, 0x4602, (int)fix) < 0) return -1;
-    fb_w = (int)rd32(var + 0);
-    fb_h = (int)rd32(var + 4);
-    fb_bpp = (int)rd32(var + 24);
-    fb_roff = (int)rd32(var + 32); fb_rlen = (int)rd32(var + 36);
-    fb_goff = (int)rd32(var + 44); fb_glen = (int)rd32(var + 48);
-    fb_boff = (int)rd32(var + 56); fb_blen = (int)rd32(var + 60);
+    static u8 fix[80];
+    report("Framebuffer step 1: opening device.");
+    int fd = xopen("/dev/graphics/fb0", O_RDWR | O_NONBLOCK, 0);
+    if (fd < 0) {
+        report_num("Framebuffer /dev/graphics/fb0 errno ",
+                   -fd);
+        fd = xopen("/dev/fb0", O_RDWR | O_NONBLOCK, 0);
+    }
+    if (fd < 0) {
+        report_num("Framebuffer /dev/fb0 errno ", -fd);
+        return -1;
+    }
+    fb_fd = fd;
+    report("Framebuffer step 2: reading screen info.");
+    if (sys3(SYS_ioctl, fd, 0x4600, (int)fb_var) < 0) {
+        report("Framebuffer FBIOGET_VSCREENINFO failed.");
+        return -1;
+    }
+    if (sys3(SYS_ioctl, fd, 0x4602, (int)fix) < 0) {
+        report("Framebuffer FBIOGET_FSCREENINFO failed.");
+        return -1;
+    }
+    fb_w = (int)rd32(fb_var + 0);
+    fb_h = (int)rd32(fb_var + 4);
+    fb_yres_virtual = (int)rd32(fb_var + 12);
+    fb_yoffset = (int)rd32(fb_var + 20);
+    fb_bpp = (int)rd32(fb_var + 24);
+    fb_roff = (int)rd32(fb_var + 32); fb_rlen = (int)rd32(fb_var + 36);
+    fb_goff = (int)rd32(fb_var + 44); fb_glen = (int)rd32(fb_var + 48);
+    fb_boff = (int)rd32(fb_var + 56); fb_blen = (int)rd32(fb_var + 60);
     fb_stride = (int)rd32(fix + 44);
-    u32 smem_len = rd32(fix + 20);
+    fb_smem_len = rd32(fix + 20);
+    report_num("Framebuffer width ", fb_w);
+    report_num("Framebuffer height ", fb_h);
+    report_num("Framebuffer virtual height ", fb_yres_virtual);
+    report_num("Framebuffer displayed yoffset ", fb_yoffset);
+    report_num("Framebuffer bits per pixel ", fb_bpp);
+    report_num("Framebuffer stride ", fb_stride);
     if (fb_w <= 0 || fb_h <= 0 || fb_stride <= 0) return -1;
     if (fb_bpp != 16 && fb_bpp != 24 && fb_bpp != 32) return -1;
-    int map_len = (int)smem_len;
+    if (fb_stride < fb_w * idiv(fb_bpp, 8)) return -1;
+    int map_len = (int)fb_smem_len;
     if (map_len <= 0) map_len = fb_stride * fb_h;
+    report("Framebuffer step 3: mapping memory.");
     int addr = sys6(SYS_mmap2, 0, map_len, 3 /*RW*/,
                     1 /*SHARED*/, fd, 0);
-    if (addr < 0 && addr > -4096) return -1;
+    if (addr < 0 && addr > -4096) {
+        report_num("Framebuffer mmap errno ", -addr);
+        return -1;
+    }
     fb_mem = (u8 *)addr;
+    /* TWRP may leave the panel blanked or displaying the
+     * second double-buffer page. Unblank and pan back to
+     * page 0; fb_flush also draws into every virtual page
+     * so the picture is visible whichever page is shown. */
+    int blank = sys3(SYS_ioctl, fd, 0x4611 /*FBIOBLANK*/,
+                     0 /*FB_BLANK_UNBLANK*/);
+    report_num("Framebuffer unblank result ", blank);
+    fb_var[20] = fb_var[21] = fb_var[22] = fb_var[23] = 0;
+    int pan = sys3(SYS_ioctl, fd, 0x4606 /*FBIOPAN_DISPLAY*/,
+                   (int)fb_var);
+    report_num("Framebuffer pan to page 0 result ", pan);
+    report("Framebuffer ready.");
     return 0;
 }
 
@@ -278,6 +355,7 @@ static u32 pack_pixel(u32 rgb)
  * is nearest-neighbour scaled. */
 static void fb_flush(void)
 {
+    if (!fb_mem) return;
     int lx, ly;
     int bytes = idiv(fb_bpp, 8);
     for (ly = 0; ly < LH; ly++) {
@@ -298,11 +376,22 @@ static void fb_flush(void)
             if (px < 0 || px >= fb_w || py < 0 || py >= fb_h)
                 continue;
             u32 v = pack_pixel(canvas[ly * LW + lx]);
-            u8 *dst = fb_mem + py * fb_stride + px * bytes;
-            dst[0] = (u8)v;
-            if (bytes > 1) dst[1] = (u8)(v >> 8);
-            if (bytes > 2) dst[2] = (u8)(v >> 16);
-            if (bytes > 3) dst[3] = (u8)(v >> 24);
+            int page;
+            int pages = fb_h > 0 && fb_yres_virtual > fb_h
+                            ? idiv(fb_yres_virtual, fb_h) : 1;
+            if (pages > 4) pages = 4;
+            for (page = 0; page < pages; page++) {
+                int off = (page * fb_h + py) * fb_stride +
+                          px * bytes;
+                if (fb_smem_len &&
+                    (u32)(off + bytes) > fb_smem_len)
+                    continue;
+                u8 *dst = fb_mem + off;
+                dst[0] = (u8)v;
+                if (bytes > 1) dst[1] = (u8)(v >> 8);
+                if (bytes > 2) dst[2] = (u8)(v >> 16);
+                if (bytes > 3) dst[3] = (u8)(v >> 24);
+            }
         }
     }
 }
@@ -1138,6 +1227,53 @@ static void countdown_reboot(const char *title,
     }
 }
 
+
+/* Text fallback: the user already confirmed the ZIP in
+ * recovery, so a dead framebuffer must not strand the
+ * install on an invisible screen. Defaults are the
+ * recommended choices, announced on the recovery screen:
+ * full install, wipe data keeping internal storage,
+ * Wi-Fi skipped (join it in SetupWizard instead). */
+static int text_fallback(const char *zip_path, char **argv,
+                         char **envp, const char *reason)
+{
+    report(reason);
+    report("Text installer fallback: full install, wipe "
+           "data (internal storage kept), Wi-Fi skipped.");
+    g_fr = 1;
+    g_mode_full = 1;
+    g_wipe = 1;
+    g_wifi = 0;
+    g_ssid[0] = 0;
+    g_psk[0] = 0;
+    write_choices();
+    if (extract_entry(zip_path,
+                      "META-INF/com/google/android/"
+                      "update-binary-installer",
+                      "/tmp/t110-installer") != 0) {
+        report("Installer extraction failed, nothing flashed.");
+        return 1;
+    }
+    char *iargv[] = { "/tmp/t110-installer", argv[1],
+                      argv[2], argv[3], 0 };
+    int code = run_child("/tmp/t110-installer", iargv, envp);
+    int fd = xopen("/tmp/t110-install-ok", O_RDONLY, 0);
+    if (code == 0 && fd >= 0) {
+        xclose(fd);
+        countdown_reboot(
+            "Termine / Done",
+            "Installation terminee. Redemarrage "
+            "automatique vers le systeme.\n\n"
+            "Installation complete. Automatic reboot "
+            "to system.");
+        return 0;
+    }
+    if (fd >= 0) xclose(fd);
+    report("Text installer failed, nothing reboots by "
+           "itself. Photo this screen.");
+    return code ? code : 1;
+}
+
 /* ---- main flow ---- */
 
 int wizard_main(int argc, char **argv)
@@ -1160,45 +1296,18 @@ int wizard_main(int argc, char **argv)
     char **envp = argv + argc + 1;
     sys3(SYS_unlink, (int)"/tmp/t110-install-ok", 0, 0);
     report("T110 graphical installer starting "
-           "(home-made portrait wizard, build 14; "
+           "(home-made portrait wizard, build 15; "
            "Volume down reboots to system with "
            "recovery_done on safe screens).");
 
-    if (fb_open() != 0) {
-        report("Framebuffer unavailable, text installer "
-               "fallback.");
-        if (extract_entry(zip_path,
-                          "META-INF/com/google/android/"
-                          "update-binary-installer",
-                          "/tmp/t110-installer") == 0) {
-            char *iargv[] = { "/tmp/t110-installer", argv[1],
-                              argv[2], argv[3], 0 };
-            int code = run_child("/tmp/t110-installer", iargv,
-                                 envp);
-            int fd = xopen("/tmp/t110-install-ok", O_RDONLY, 0);
-            if (fd >= 0) { xclose(fd); reboot_system(); }
-            return code;
-        }
-        report("Installer extraction failed, nothing flashed.");
-        return 1;
-    }
+    if (fb_open() != 0)
+        return text_fallback(zip_path, argv, envp,
+                             "Framebuffer unavailable.");
     input_open();
-    {
-        char buf[80] = "Framebuffer ";
-        int n = slen(buf);
-        char num[8];
-        int v = fb_w, m = 0;
-        char rev[8];
-        while (v > 0) { rev[m++] = (char)('0' + v % 10); v = idiv(v, 10); }
-        while (m > 0) num[n - slen(buf)] = rev[--m], n++;
-        buf[n++] = 'x';
-        v = fb_h; m = 0;
-        while (v > 0) { rev[m++] = (char)('0' + v % 10); v = idiv(v, 10); }
-        while (m > 0) buf[n++] = rev[--m];
-        buf[n] = 0;
-        report(buf);
-    }
-
+    report_num("Input devices opened: ", in_n);
+    if (in_n == 0)
+        return text_fallback(zip_path, argv, envp,
+                             "No input device available.");
     /* 1. Orientation check: flip until upright. */
     for (;;) {
         screen_header("T110 One UI 9.0");
@@ -1214,8 +1323,16 @@ int wizard_main(int argc, char **argv)
                   COL_TEXT);
         draw_button(140, LH - 220, LW - 280, 92, "OK", 1);
         fb_flush();
+        report("Framebuffer first frame drawn, waiting for "
+               "orientation answer (30 s, then text "
+               "installer fallback).");
         int tx = 0, ty = 0;
-        int act = wait_action(-1, &tx, &ty);
+        int act = wait_action(30000, &tx, &ty);
+        if (act == ACT_TIMEOUT)
+            return text_fallback(
+                zip_path, argv, envp,
+                "No orientation answer in 30 seconds, "
+                "screen may be invisible under TWRP.");
         if (act == ACT_UP) g_flip = !g_flip;
         else if (act == ACT_DOWN) reboot_system();
         else if (act == ACT_OK) break;

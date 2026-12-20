@@ -314,3 +314,47 @@ a later software reboot to recovery sets it again.
   byte-identical `7e912d57...045b2`; system payload
   `system.new.dat.br` SHA-256
   `43513518505f89e283de24702e862014b64348c49afa227e7d9d55032eac4fba`.
+
+Build 15 variants (2026-12-20, TWRP framebuffer fix,
+untested on hardware):
+
+Real-hardware test of build 13 installed from TWRP
+(build 6 recovery): TWRP console showed the wizard
+starting, then stopped after the "Framebuffer" log line
+with the TWRP screen still visible, battery 8 percent,
+CPU 80 C. Probable cause: TWRP owns the display and
+double-buffers it; the wizard drew into framebuffer
+page 0 while TWRP displayed another page (yoffset), then
+waited forever for input on an invisible screen, with no
+further log. Build 15 logs every framebuffer step with
+geometry, virtual height, displayed yoffset and errno
+values, opens the device non-blocking, unblanks the
+panel, pans the display back to page 0, draws every
+frame into every virtual page, and reports the first
+frame drawn and the input device count. It never waits
+silently: a failed framebuffer step, no input device,
+or 30 seconds without an answer on the orientation
+screen falls back to the text installer with the
+recommended defaults announced on screen (full install,
+wipe data keeping internal storage, Wi-Fi skipped),
+then the same explicit `recovery_done` reboot to system
+as build 14, Volume- system reboot included. Entry-by-
+entry comparison against build 14 proves only
+`META-INF/com/google/android/update-binary` changed:
+29,976 bytes, SHA-256 `7dc28dab...052f`, to 32,332
+bytes, SHA-256
+`c37deb30a2c780a369ce61caad09894c523c5cffec71887aeb9be437a0119c5b`.
+System payload, updater script and boot image are
+byte-identical to build 14.
+
+- `t110-oneui9-build15-aroma.zip` — project key.
+  970,267,065 bytes, SHA-256
+  `a40d1c0ebddd7356c1a71828a956caf673094ad4984695487c79315d360fd7c0`.
+- `t110-oneui9-build15-aroma-losrecovery.zip` — public
+  AOSP testkey. 970,267,456 bytes, SHA-256
+  `5aed25c4d6d98fe52e312d0aca9014a67f00ff879bc3fef361d82fa7ca8ee0fa`.
+- Signed regions byte-identical:
+  `ce533cfccc5532fdb2a24ba5585b0fbd4369f563d4d492783ed6e8e438db76d2`.
+- No `recovery.img`; no RECOVERY, PARAM, /misc or BCB
+  write in the updater script; `boot.img` base
+  byte-identical `7e912d57...045b2`.
