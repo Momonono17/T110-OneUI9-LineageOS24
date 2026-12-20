@@ -132,6 +132,30 @@ ROM installer used to flash at the end of installation. With
 TWRP in place, ROM builds must stop flashing a recovery image
 altogether.
 
+Build 14 audit: this is not a TWRP-only parameter. The
+build 6 TWRP kernel, base LineageOS Recovery kernel and
+base boot kernel are all Linux 4.19.325, all enable
+`CONFIG_MFD_88PM800=y`, all contain the 88PM822 reboot
+notifier, and all appended DTBs contain
+`marvell,88pm822`. Their cmdlines differ in console,
+quiet/loglevel, framebuffer cursor, verified-boot state
+and build variant, but none carries a PMIC parameter.
+Neither recovery ramdisk has a PMIC-specific init action
+or property override. The decisive parameter is the
+reboot command reaching `pm822_reboot_notifier` in
+`drivers/mfd/88pm800.c`: `recovery` writes 0x06,
+`recovery_done` and a null command write 0x0c, and
+`download`/`bootloader` write 0x1e to register 0xef.
+Build 14's wizard therefore sends explicit
+`recovery_done` through `LINUX_REBOOT_CMD_RESTART2`,
+with `RB_AUTOBOOT` only as a reported fallback, and no
+second shell reboot races it. The flag is still not
+cleared merely by entering TWRP or starting the wizard:
+that reboot must actually run. Power off, force-key
+exit, kernel panic/emergency restart, or another
+software reboot to recovery can leave or set the sticky
+state again.
+
 ## Installing build 6 (no PC)
 
 1. Copy the build 6 ZIP matching the currently installed

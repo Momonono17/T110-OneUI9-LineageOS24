@@ -53,6 +53,14 @@
  *     normal reboot to system, never recovery/download.
  *     Other choice and keyboard screens keep Volume-
  *     as downward navigation.
+ *   - Build 14: that reboot is explicit. The wizard uses
+ *     LINUX_REBOOT_CMD_RESTART2 with the kernel command
+ *     string "recovery_done", which the 88PM822 reboot
+ *     notifier maps directly to
+ *     PM822_BOOT_BY_RECOVERY_DONE (0x0c), instead of
+ *     relying on a null command taking the same default.
+ *     RB_AUTOBOOT remains as a fallback and a failed
+ *     syscall is reported with its errno.
  *   - If the framebuffer cannot be opened, falls back to
  *     the text installer, like the previous launcher.
  *
@@ -1047,10 +1055,33 @@ static int run_installer(const char *zip_path, char **envp,
     return 128 + (status & 0x7f);
 }
 
-/* Normal reboot: clears the sticky PMIC recovery flag. */
+/* Explicit recovery-done reboot: clears the sticky PMIC
+ * recovery flag. LINUX_REBOOT_CMD_RESTART2 passes the
+ * command string to kernel_restart(); the 88PM822 reboot
+ * notifier maps "recovery_done" directly to
+ * PM822_BOOT_BY_RECOVERY_DONE (0x0c) in register 0xef.
+ * RB_AUTOBOOT (null command) takes the same notifier
+ * default and remains as a fallback. */
 static void reboot_system(void)
 {
-    report("Normal reboot to system (clears PMIC flag).");
+    report("Reboot to system with recovery_done "
+           "(clears PMIC flag).");
+    sys3(SYS_sync, 0, 0, 0);
+    int r = sys4(SYS_reboot, 0xfee1dead, 672274793,
+                 0xa1b2c3d4, (int)"recovery_done");
+    char buf[72] = "recovery_done reboot failed, errno ";
+    int n = slen(buf);
+    int e = r < 0 ? -r : r;
+    char rev[12];
+    int m = 0;
+    if (e == 0) rev[m++] = '0';
+    while (e > 0) {
+        rev[m++] = (char)('0' + e % 10);
+        e = idiv(e, 10);
+    }
+    while (m > 0) buf[n++] = rev[--m];
+    buf[n] = 0;
+    report(buf);
     sys3(SYS_sync, 0, 0, 0);
     sys4(SYS_reboot, 0xfee1dead, 672274793, 0x1234567, 0);
 }
@@ -1129,9 +1160,9 @@ int wizard_main(int argc, char **argv)
     char **envp = argv + argc + 1;
     sys3(SYS_unlink, (int)"/tmp/t110-install-ok", 0, 0);
     report("T110 graphical installer starting "
-           "(home-made portrait wizard, build 13; "
-           "Volume down reboots to system on safe "
-           "screens).");
+           "(home-made portrait wizard, build 14; "
+           "Volume down reboots to system with "
+           "recovery_done on safe screens).");
 
     if (fb_open() != 0) {
         report("Framebuffer unavailable, text installer "

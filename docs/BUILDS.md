@@ -259,3 +259,58 @@ byte-identical to build 12.
   byte-identical `7e912d57...045b2`; system payload
   `system.new.dat.br` SHA-256
   `43513518505f89e283de24702e862014b64348c49afa227e7d9d55032eac4fba`.
+
+Build 14 variants (2026-12-20, explicit PMIC
+recovery-done reboot, untested on hardware):
+
+Audit of build 6 TWRP against the base LineageOS
+Recovery and base boot image: the parameter is not a
+TWRP-only setting. All three kernels are Linux
+4.19.325, enable `CONFIG_MFD_88PM800=y`, contain the
+88PM822 reboot notifier strings, and carry a DTB with
+`marvell,88pm822`. In `drivers/mfd/88pm800.c`,
+`pm822_reboot_notifier` defaults to
+`PM822_BOOT_BY_RECOVERY_DONE` (0x0c), maps reboot cmd
+`recovery` to `PM822_REBOOT_RECOVERY` (0x06), maps
+`recovery_done` to 0x0c, and maps
+`download`/`bootloader` to 0x1e in PMIC register 0xef.
+Power off writes 0xa0 and does not clear the sticky
+state. Neither ramdisk has a PMIC-specific init or
+property override; the cmdlines differ in console,
+quiet/loglevel, framebuffer cursor, verified-boot
+state and build variant, not in a PMIC parameter.
+
+Build 14 therefore makes the installer's existing
+system reboot explicit and single-path. The wizard
+issues `LINUX_REBOOT_CMD_RESTART2` (0xa1b2c3d4) with
+`recovery_done`, reports the errno if that syscall
+returns, then falls back to `RB_AUTOBOOT`.
+`t110-auto-reboot.sh` now only writes the success
+marker; its former forked delayed shell reboot is
+removed so no second, ambiguous reboot command races
+the wizard countdown. Entry-by-entry comparison
+against build 13 proves exactly two ZIP entries
+changed: `update-binary` (29,932 to 29,976 bytes,
+SHA-256 `62a9118d...40f2` to `7dc28dab...052f`) and
+`install/bin/t110-auto-reboot.sh` (1,470 to 1,041
+bytes). System payload, updater script and boot image
+are byte-identical to build 13. This does not clear a
+flag by itself while sitting in recovery: the clear
+happens only when that reboot actually runs. Exiting
+by power off, force keys, or a kernel panic/emergency
+restart can leave or re-present the sticky state, and
+a later software reboot to recovery sets it again.
+
+- `t110-oneui9-build14-aroma.zip` — project key.
+  970,264,709 bytes, SHA-256
+  `099f422df99eb6943627a5ff23529fed611c8fbbe6c71185be832e179cf0d425`.
+- `t110-oneui9-build14-aroma-losrecovery.zip` — public
+  AOSP testkey. 970,265,100 bytes, SHA-256
+  `30c05570c819945b4aac6341da48661610521288234ccec514a4d137bbb5bed0`.
+- Signed regions byte-identical:
+  `8a97668813f869bcc10658b8699347e5e17623eb90d71b304049a33f9f9fa185`.
+- No `recovery.img`; no RECOVERY, PARAM, /misc or BCB
+  write in the updater script; `boot.img` base
+  byte-identical `7e912d57...045b2`; system payload
+  `system.new.dat.br` SHA-256
+  `43513518505f89e283de24702e862014b64348c49afa227e7d9d55032eac4fba`.

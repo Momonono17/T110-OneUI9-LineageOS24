@@ -155,17 +155,16 @@ find "Reboot system now" in the recovery menu (missing
 that manual step is what left the sticky PMIC flag set
 and looped the tablet into Download). The updater ends
 with install/bin/t110-auto-reboot.sh, reached only on
-the success path: it writes /tmp/t110-install-ok, syncs,
-and forks a 15-second delayed normal reboot (reboot
-with no argument, so the kernel notifier writes
-PM822_BOOT_BY_RECOVERY_DONE and clears the flag). The
-ELF launcher also checks the marker when the wizard
-exits and issues the RB_AUTOBOOT reboot syscall itself,
-so closing the done screen early reboots immediately
-instead of returning to the recovery menu. No cancel
-button: the review screen before flashing is the last
-cancel point, deliberately. The wizard done screen
-(fr/en) announces the 15-second automatic reboot.
+the success path: it writes /tmp/t110-install-ok and
+syncs. Build 14 removes its former forked shell reboot
+so exactly one reboot path remains: after the wizard
+countdown it issues LINUX_REBOOT_CMD_RESTART2 with
+"recovery_done", which the 88PM822 kernel notifier maps
+directly to PM822_BOOT_BY_RECOVERY_DONE (0x0c), with
+RB_AUTOBOOT as a reported fallback. No cancel button:
+the review screen before flashing is the last cancel
+point, deliberately. The wizard done screen (fr/en)
+announces the 15-second automatic reboot.
 """
 import argparse
 import hashlib
@@ -360,29 +359,29 @@ def main():
                                "(0xa0), not 0x0c: powering "
                                "off does not clear the "
                                "sticky flag",
-                  "procedure": "build 10 reboots "
-                               "normally to system by "
+                  "procedure": "build 14 wizard "
+                               "reboots to system by "
                                "itself 15 seconds after "
                                "a successful install "
-                               "(t110-auto-reboot.sh plus "
-                               "launcher RB_AUTOBOOT on "
-                               "the success marker); "
-                               "never software reboot to "
+                               "with explicit "
+                               "recovery_done; never "
+                               "software reboot to "
                                "recovery/download"},
               "auto_reboot": {
                   "delay_seconds": 15,
                   "mechanism": "updater-script ends with "
                                "install/bin/"
                                "t110-auto-reboot.sh "
-                               "(success path only): "
-                               "writes /tmp/"
-                               "t110-install-ok, syncs, "
-                               "forks delayed normal "
-                               "reboot (no argument); "
-                               "ELF launcher checks the "
-                               "marker on wizard exit "
-                               "and issues RB_AUTOBOOT "
-                               "reboot syscall itself",
+                               "(success path only), "
+                               "which only writes /tmp/"
+                               "t110-install-ok and "
+                               "syncs; the wizard then "
+                               "issues one explicit "
+                               "LINUX_REBOOT_CMD_"
+                               "RESTART2 syscall with "
+                               "recovery_done, reported "
+                               "RB_AUTOBOOT fallback, "
+                               "no racing shell reboot",
                   "cancel": "none after flashing; the "
                             "review screen is the last "
                             "cancel point",
@@ -395,13 +394,14 @@ def main():
                                  "confirmation, review, "
                                  "countdown, failure), "
                                  "Volume- immediately "
-                                 "issues the normal "
-                                 "RB_AUTOBOOT reboot to "
-                                 "system, never recovery "
-                                 "or download; other "
-                                 "choice and keyboard "
-                                 "screens keep Volume- "
-                                 "as downward navigation"}}
+                                 "issues the explicit "
+                                 "recovery_done reboot "
+                                 "to system, never "
+                                 "recovery or download; "
+                                 "other choice and "
+                                 "keyboard screens keep "
+                                 "Volume- as downward "
+                                 "navigation"}}
 
     if args.home_wizard:
         aroma_bin = None
@@ -493,10 +493,9 @@ def main():
     auto_reboot = open(os.path.join(
         args.installer_dir, "t110-auto-reboot.sh"), "rb").read()
     assert b"t110-install-ok" in auto_reboot
-    assert b"sleep 15" in auto_reboot
-    assert b"recovery" not in auto_reboot.split(
-        b"sleep 15")[1].replace(
-        b"PMIC recovery flag", b"")
+    assert b"recovery_done" in auto_reboot
+    assert b"sleep 15" not in auto_reboot
+    assert b"sys.powerctl" not in auto_reboot
     assert b"7e912d574e346d349e0d5ab163547fd57234624218ca" \
         in verify_boot
     launcher = open(args.launcher, "rb").read()
@@ -514,6 +513,7 @@ def main():
         assert b"T110 graphical installer starting" in launcher
         assert b"Orientation confirmed" in launcher
         assert b"t110-install-ok" in launcher
+        assert b"recovery_done" in launcher
         assert b"Vol bas: reboot systeme" in launcher
         assert b"Vol-: reboot to system" in launcher
         assert b"stay in recovery" not in launcher
