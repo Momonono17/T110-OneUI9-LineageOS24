@@ -290,10 +290,18 @@ def main():
     ap.add_argument("--base-zip", required=True,
                     help="text-installer prototype ZIP "
                          "(pack-integrated.py output)")
-    ap.add_argument("--aroma-binary", required=True,
+    ap.add_argument("--home-wizard", action="store_true",
+                    help="build 11: ship the home-made "
+                         "portrait wizard "
+                         "(installer/t110-wizard.c) as "
+                         "update-binary instead of the "
+                         "AROMA-Next engine; no engine, "
+                         "aroma-config or template "
+                         "resources in the ZIP")
+    ap.add_argument("--aroma-binary", required=False,
                     help="official aroma_installer-arm32 release "
                          "asset, pinned by SHA-256")
-    ap.add_argument("--aroma-template-zip", required=True,
+    ap.add_argument("--aroma-template-zip", required=False,
                     help="official AROMA-Next-Installer.zip "
                          "release asset, pinned by SHA-256")
     ap.add_argument("--launcher", required=True,
@@ -317,7 +325,10 @@ def main():
     os.makedirs(args.out_dir, exist_ok=True)
     pp = load_module("pack_prototype", "pack-prototype.py")
     report = {"build": args.build_number,
-              "installer": "aroma-next", "ani_version": ANI_VERSION,
+              "installer": "home-wizard" if args.home_wizard
+                           else "aroma-next",
+              "ani_version": None if args.home_wizard
+                             else ANI_VERSION,
               "kernel": "base", "module": None,
               "recovery_flash": not args.no_recovery_flash,
               "partition_writes": [
@@ -378,12 +389,16 @@ def main():
                   "announced": "wizard done screen fr/en "
                                "and updater ui_print"}}
 
-    aroma_bin = open(args.aroma_binary, "rb").read()
-    assert sha256(aroma_bin) == ANI_BINARY_SHA256, \
-        "AROMA binary SHA-256 pin mismatch"
-    check_elf_arm32(aroma_bin)
+    if args.home_wizard:
+        aroma_bin = None
+    else:
+        aroma_bin = open(args.aroma_binary, "rb").read()
+        assert sha256(aroma_bin) == ANI_BINARY_SHA256, \
+            "AROMA binary SHA-256 pin mismatch"
+        check_elf_arm32(aroma_bin)
     report["aroma_binary"] = {
-        "size": len(aroma_bin), "sha256": sha256(aroma_bin),
+        "size": len(aroma_bin) if aroma_bin else None,
+        "sha256": sha256(aroma_bin) if aroma_bin else None,
         "abi": "armeabi-v7a static ELF",
         "source": ANI_RELEASE_URL + "aroma_installer-arm32",
         "orientation": {
@@ -426,13 +441,16 @@ def main():
                                "hardware coordinate test "
                                "proves otherwise"}}}
 
-    template = zipfile.ZipFile(args.aroma_template_zip)
-    tsize, tdigest = pp.file_sha256(args.aroma_template_zip)
-    assert tdigest == ANI_TEMPLATE_SHA256, \
-        "ANI template ZIP SHA-256 pin mismatch"
     resources = {}
-    for rel in TEMPLATE_RESOURCES:
-        resources[META + rel] = template.read(META + rel)
+    tdigest = None
+    if not args.home_wizard:
+        template = zipfile.ZipFile(args.aroma_template_zip)
+        tsize, tdigest = pp.file_sha256(
+            args.aroma_template_zip)
+        assert tdigest == ANI_TEMPLATE_SHA256, \
+            "ANI template ZIP SHA-256 pin mismatch"
+        for rel in TEMPLATE_RESOURCES:
+            resources[META + rel] = template.read(META + rel)
     report["aroma_resources"] = {
         "template_sha256": tdigest,
         "files": sorted(resources),
@@ -478,12 +496,18 @@ def main():
             "<I", launcher[phoff + i * phentsize:
                            phoff + i * phentsize + 4])[0]
         assert ptype != 3, "launcher is not static (PT_INTERP)"
-    assert (b"touch_rot=%d" % DEFAULT_ROTATION_DEG) in launcher
-    assert b"update-binary-engine" in launcher
-    assert b"aroma-launcher.log" in launcher
-    assert b"AROMA launcher starting" in launcher
-    assert b"t110-install-ok" in launcher
-    assert b"Automatic" in launcher
+    if args.home_wizard:
+        assert b"T110 graphical installer starting" in launcher
+        assert b"Orientation confirmed" in launcher
+        assert b"t110-install-ok" in launcher
+        assert b"update-binary-engine" not in launcher
+    else:
+        assert (b"touch_rot=%d" % DEFAULT_ROTATION_DEG) in launcher
+        assert b"update-binary-engine" in launcher
+        assert b"aroma-launcher.log" in launcher
+        assert b"AROMA launcher starting" in launcher
+        assert b"t110-install-ok" in launcher
+        assert b"Automatic" in launcher
     report["launcher"] = {
         "size": len(launcher), "sha256": sha256(launcher),
         "abi": "armeabi-v7a static ELF, no libc",
@@ -507,15 +531,18 @@ def main():
             with base.open(item.filename) as src, \
                     out.open(item.filename, "w") as dst:
                 shutil.copyfileobj(src, dst, 1 << 20)
-        for name, data in (
+        entries = [
                 (META + "update-binary", launcher),
-                (META + "update-binary-engine", aroma_bin),
                 (META + "update-binary-installer", real_installer),
-                (META + "aroma-config", aroma_config),
-                (META + "aroma/themes/note7/theme.prop", theme),
                 ("install/bin/t110-aroma-apply.sh", apply_script),
                 ("install/bin/t110-verify-boot.sh", verify_boot),
-                ("install/bin/t110-auto-reboot.sh", auto_reboot)):
+                ("install/bin/t110-auto-reboot.sh", auto_reboot)]
+        if not args.home_wizard:
+            entries[1:1] = [
+                (META + "update-binary-engine", aroma_bin),
+                (META + "aroma-config", aroma_config),
+                (META + "aroma/themes/note7/theme.prop", theme)]
+        for name, data in entries:
             info = zipfile.ZipInfo(name)
             info.external_attr = exec_attr
             info.compress_type = zipfile.ZIP_STORED
@@ -529,23 +556,28 @@ def main():
     check = zipfile.ZipFile(rom_path)
     names = set(check.namelist())
     required = {META + "update-binary",
-                META + "update-binary-engine",
                 META + "update-binary-installer",
                 META + "updater-script",
-                META + "aroma-config",
-                META + "aroma/themes/note7/theme.prop",
                 "install/bin/t110-aroma-apply.sh",
                 "install/bin/t110-verify-boot.sh",
                 "install/bin/t110-auto-reboot.sh",
                 "system.new.dat.br", "boot.img"}
+    if not args.home_wizard:
+        required |= {META + "update-binary-engine",
+                     META + "aroma-config",
+                     META + "aroma/themes/note7/theme.prop"}
     if not args.no_recovery_flash:
         required.add("recovery.img")
     assert required <= names, required - names
     if args.no_recovery_flash:
         assert "recovery.img" not in names
     assert check.read(META + "update-binary") == launcher
-    assert sha256(check.read(
-        META + "update-binary-engine")) == ANI_BINARY_SHA256
+    if args.home_wizard:
+        assert META + "update-binary-engine" not in names
+        assert META + "aroma-config" not in names
+    else:
+        assert sha256(check.read(
+            META + "update-binary-engine")) == ANI_BINARY_SHA256
     assert check.read(META + "update-binary-installer") == \
         real_installer
     assert b"/tmp/aroma/install-wipe.prop" in \
@@ -560,8 +592,11 @@ def main():
         check.read(META + "updater-script")
     assert check.read("install/bin/t110-auto-reboot.sh") == \
         auto_reboot
-    assert b"15 seconds" in check.read(META + "aroma-config")
-    assert b"15 secondes" in check.read(META + "aroma-config")
+    if not args.home_wizard:
+        assert b"15 seconds" in check.read(
+            META + "aroma-config")
+        assert b"15 secondes" in check.read(
+            META + "aroma-config")
     updater_check = check.read(META + "updater-script")
     for forbidden in (b"/dev/block/by-name/PARAM",
                       b"/misc", b"BCB", b"valid_boot"):

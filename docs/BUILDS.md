@@ -133,3 +133,55 @@ Build 10 variants:
   (`install/bin/t110-auto-reboot.sh` plus the launcher
   success-marker `RB_AUTOBOOT` syscall); no manual
   **Reboot system now** step, no cancel after flashing.
+
+Build 11 variants (2026-12-20, home-made graphical
+installer, untested on hardware):
+
+Real-hardware report on build 10: wizard still inverted,
+tablet still looping into Download mode. The config flips
+(270, then 90, then forced into every persisted config
+location) changed nothing, so build 11 changes method
+instead of flipping again: the AROMA-Next engine is gone.
+Reading its sources showed why the flips could not win:
+the persisted rotation is loaded after the background
+canvases are allocated at the unrotated size, and raw
+portrait touch is scaled to the landscape framebuffer
+before the rotation transform, transposing the axes on
+this panel. Build 11 ships a small graphical installer
+written for goyawifi only (`installer/t110-wizard.c`,
+static ARM ELF, no libc): logical portrait 600x1024
+canvas blitted rotated into the 1024x600 framebuffer by
+its own code, first screen is an orientation check
+(Volume+ flips 180 degrees, Power confirms, touch mapping
+follows the same flip, no persisted config anywhere),
+touch scaled from the sensor ABS ranges, Volume/Power/
+Home always work, fr/en choices, Wi-Fi SSID/password
+keyboard (masked, never logged), install progress from
+the real update-binary pipe. Download loop: if the
+wizard was inverted, the install may never have been
+confirmed, so the build 10 auto-reboot never fired and
+the sticky PMIC flag stayed set. Build 11 keeps the
+15-second automatic normal reboot after a successful
+install and adds the same countdown after cancelling
+before flashing (Volume- stays in recovery), so no exit
+path except an install failure leaves the flag set;
+failure keeps the error on screen with instructions.
+
+- `t110-oneui9-build11-aroma.zip` — project key.
+  976,133,001 bytes, SHA-256
+  `7de3bda5ad3ff49546cfab5b49132c595cfc685b058db8d9aa3c1c0dfbd79f9f`.
+- `t110-oneui9-build11-aroma-losrecovery.zip` — public
+  AOSP testkey. 976,133,392 bytes, SHA-256
+  `277c865636e80f266ca338f613470925f82060faa63d908dd7c4a56b041002f9`.
+- Signed regions byte-identical:
+  `4bf34d7194965e228a931bfa6471f9a74863ae7fa205ee374250c9e600a59975`.
+- Installer proof of change: `update-binary` is now the
+  home-made wizard, 29,324 bytes, SHA-256
+  `4678c247cb983b0f04ebf750392ff954bd8a4221764b720ef0530ea8a926d273`,
+  replacing the AROMA-Next engine
+  (`b380f163...b56`, 1,175,416 bytes), which is not in
+  the ZIP at all, nor are aroma-config or theme files.
+- No `recovery.img`; `boot.img` base byte-identical
+  `7e912d57...045b2` in both, readback-verified at
+  install as before. System payload unchanged from
+  build 10.
