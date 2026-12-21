@@ -199,3 +199,82 @@ remains the fallback. That fallback does need a PC.
   LineageOS 24 base data setup has not been tested against
   TWRP decryption. If Data cannot be decrypted/mounted, back
   up what is reachable and report before wiping anything.
+
+## Build 17: PM822-fixed recovery, Note 7 style menu
+
+Build 17 (2026-12-21, recovery only, untested on hardware)
+is the project recovery: the pinned upstream samsung-goya
+TWRP 3.7.0 image with a patched ramdisk, packed by
+`scripts/pack-recovery.py`. Recompiling TWRP from the full
+twrp-11 manifest was rejected again: a multi-gigabyte sync
+and a long build for a binary less tested than upstream on
+the only tablet available, while the fix fits TWRP's own
+reboot hooks. The kernel, TWRP binary, init and fstab are
+byte-identical to upstream; the image is 15,720,448 bytes
+(SHA-256
+`75621de8054f324ca106c2c90ecb44d9330408e7e164574b0a42627faafb2cf7`),
+name `goyawifi`, inside the 16 MiB RECOVERY partition with
+1,056,768 bytes to spare.
+
+How the PM822 fix works, verified in the upstream binary:
+`TWFunc::tw_reboot` runs `/system/bin/reboot<target>.sh`
+(and `poweroff.sh`) through `check_and_run_script` before
+setting `sys.powerctl` itself. Build 17 installs
+`recovery/reboot-guard.sh` under every reboot hook name
+(system, recovery, bootloader, download, edl). The guard
+syncs, requests `sys.powerctl reboot,recovery_done` — the
+explicit command whose kernel notifier writes 0x0c to PMIC
+register 0xef and clears the sticky flag — then holds the
+caller while init shuts down, so TWRP's own later
+`sys.powerctl` value arrives after shutdown has begun and
+is ignored. A programmatic reboot to recovery/download
+(OpenRecoveryScript, adb, theme action) is therefore
+redirected to the system instead of setting the flag
+(0x06/0x1e). `poweroff.sh` only syncs: Power Off keeps its
+plain meaning and still does not clear the flag, so leaving
+recovery through Reboot > System stays the rule.
+`/system/bin/reboot` is replaced by
+`recovery/reboot-command.sh`: a plain reboot goes to the
+system with `recovery_done`; software reboot to recovery,
+download, bootloader, fastboot or edl is refused with an
+explanation. Recovery entry remains hardware keys only.
+
+Menu design, Galaxy Note 7 style: deep navy background,
+iris accent, one rounded tile per option with its own
+colored icon badge — Install, Wipe, Backup, Restore, Mount,
+Settings, Advanced, Reboot on the main page, System first
+(the default) and Power Off on the reboot page, which no
+longer offers Recovery, Bootloader, Download, Fastboot or
+EDL. Backup, restore, ZIP install, image flashing and the
+portrait theme are kept. The recovery is English only:
+every non-English language file is removed from the
+ramdisk, so no other language can be selected and a saved
+non-English setting falls back to English. Every icon
+glyph is Material Icons by
+Google under the Apache License 2.0, fetched from the
+Internet at pack time from a pinned commit and verified by
+SHA-256; the tiles are drawn by the pack script. No Samsung
+asset and no generated image is used. Sources, license and
+credits are in `recovery/README.md`.
+
+Installing build 18 (no PC): copy the ZIP to the MicroSD
+card, enter the current recovery with Volume Up + Home +
+Power, install the ZIP (it writes only the RECOVERY
+partition), then choose Reboot, then System, once — do not
+power off first, that reboot clears the sticky flag.
+Afterwards enter recovery with the hardware keys: first
+expected sign is the navy Note 7 style menu with one icon
+per option, and a Reboot page offering System and Power
+Off only. Keep the tablet plugged in while testing.
+
+Risks, honestly: build 18 has not booted on hardware yet.
+The hook mechanism and the theme syntax are upstream TWRP
+features and the ramdisk diff against upstream is limited
+to the documented entries, but the first launch is still a
+first launch. If the menu does not appear, boot, system and
+data were not touched; the build 6 TWRP ZIP or a stock
+firmware via Odin/Heimdall remains the fallback, and that
+fallback needs a PC. The redirect also means any script
+asking this recovery to reboot to recovery or download
+lands in the system instead — intended here, surprising
+anywhere else.

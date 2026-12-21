@@ -399,3 +399,74 @@ byte-identical to build 15.
 - No `recovery.img`; no RECOVERY, PARAM, /misc or BCB
   write in the updater script; `boot.img` base
   byte-identical `7e912d57...045b2`.
+
+Build 17 variants (2026-12-21, PM822-fixed recovery,
+Note 7 style menu, recovery only, untested on hardware,
+superseded by build 18 before delivery, not delivered):
+
+Project recovery built by patching the ramdisk of the
+pinned upstream samsung-goya TWRP 3.7.0 image (build 6)
+instead of recompiling TWRP: kernel, TWRP binary, init and
+fstab byte-identical to upstream, image 15,720,448 bytes,
+SHA-256
+`75621de8054f324ca106c2c90ecb44d9330408e7e164574b0a42627faafb2cf7`,
+name `goyawifi`, 1,056,768 bytes spare in the 16 MiB
+RECOVERY partition. Every reboot leaving the recovery goes
+to the system with the explicit `recovery_done` command
+through TWRP's own reboot hooks, clearing the sticky
+88PM822 flag; no software reboot to recovery or download
+is exposed in the menu, in OpenRecoveryScript/adb paths or
+in `/system/bin/reboot`. Galaxy Note 7 style menu: deep
+navy, iris accent, one rounded icon tile per option
+(Install, Wipe, Backup, Restore, Mount, Settings, Advanced,
+Reboot, plus System and Power Off), glyphs from Material
+Icons by Google, Apache License 2.0, pinned commit and
+SHA-256, tiles drawn by `scripts/pack-recovery.py`. No
+Samsung asset, no generated image; sources and credits in
+`recovery/README.md`. Backup, restore, ZIP install, image
+flashing, portrait theme kept. See
+`docs/RECOVERY.md`.
+
+- `t110-oneui9-build17-recovery.zip` — project key.
+  17,567,400 bytes, SHA-256
+  `027fdd7d9c19d7870d8ac188e7f5a673276e316569a34efcb5bf8d90f237c1e0`.
+- `t110-oneui9-build17-recovery-losrecovery.zip` — public
+  AOSP testkey. 17,567,791 bytes, SHA-256
+  `9c3aa1bf579dedb1f89903b7763a1446af43488f33dd13a125b7be203121dda7`.
+- Signed regions byte-identical:
+  `173648772fe34e64eebf699dcaa9c43d29e662117cb3d7bad807ecfb842867d1`.
+- Recovery only: the ZIP writes only the RECOVERY
+  partition (`mmcblk0p9`); boot, system and data unchanged.
+
+Build 18 variants (2026-12-21, English-only recovery,
+recovery only, untested on hardware):
+
+Same PM822-fixed Note 7 style recovery as build 17, in
+English only: every non-English language file (18 files,
+including the French one) is removed from the ramdisk, so
+the menu reads Install, Wipe, Backup, Restore, Mount,
+Settings, Advanced, Reboot, System and Power Off, no other
+language can be selected, and a saved non-English setting
+falls back to the English theme strings. Ramdisk diff
+against build 17 proves only the 18 language files were
+removed and the two ramdisk inventories updated; kernel
+and TWRP binary byte-identical to upstream, image
+15,597,568 bytes, SHA-256
+`5417d2449f7f77fd641afac99e724b5e48d7abbe3f0095de3ecd442d0eddb568`,
+name `goyawifi`, 1,179,648 bytes spare in the 16 MiB
+RECOVERY partition. The pack script sweeps the theme, the
+English language file, the reboot command and the updater
+script for French UI strings and fails on any hit; the
+build 18 sweep found none. Build 17 was superseded before
+delivery and must not be delivered.
+
+- `t110-oneui9-build18-recovery.zip` — project key.
+  17,444,527 bytes, SHA-256
+  `2362bd29feaddf84da488d938e9740f80e092b3eee473be7c9bcee970daacd34`.
+- `t110-oneui9-build18-recovery-losrecovery.zip` — public
+  AOSP testkey. 17,444,918 bytes, SHA-256
+  `f59be642812f51d3e4b4148ae45060a59f1c220cbe6e725279facd06150ab63b`.
+- Signed regions byte-identical:
+  `c88f6020211bd7323befe2e3b26e7bd7a2a5238c15f56c794934895bd0fddf7d`.
+- Recovery only: the ZIP writes only the RECOVERY
+  partition (`mmcblk0p9`); boot, system and data unchanged.
