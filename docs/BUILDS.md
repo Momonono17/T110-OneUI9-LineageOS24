@@ -470,3 +470,15 @@ delivery and must not be delivered.
   `c88f6020211bd7323befe2e3b26e7bd7a2a5238c15f56c794934895bd0fddf7d`.
 - Recovery only: the ZIP writes only the RECOVERY
   partition (`mmcblk0p9`); boot, system and data unchanged.
+
+
+## Build 19 (source only, not built or tested on hardware)
+
+Wizard `installer/t110-wizard.c`: before the `recovery_done` reboot it now saves
+`/data/media/0/t110-reboot-diag.txt` (fallback `/sdcard/`) with the content of
+`/cache/recovery/command` and the kernel log tail (the `88pm822: reboot action=...
+cmd=... -> reg 0xef=0x..` line shows what the PMIC was told), then removes a leftover
+`/cache/recovery/command`. Purpose: when the tablet reloads recovery after the
+install, the next recovery session can show whether the cause is the PMIC flag, a
+recovery command left behind, or a crash of the new system. Syntax-checked with clang
+(`--target=armv7a-linux-androideabi`), not run.

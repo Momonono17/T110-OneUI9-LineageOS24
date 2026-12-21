@@ -116,6 +116,7 @@ typedef unsigned char u8;
 #define SYS_wait4 114
 #define SYS_sync 36
 #define SYS_reboot 88
+#define SYS_syslog 103
 #define SYS_mmap2 192
 #define SYS_nanosleep 162
 #define SYS_select 142
@@ -1224,6 +1225,54 @@ static int run_installer(const char *zip_path, char **envp,
     return 128 + (status & 0x7f);
 }
 
+/* Pre-reboot diagnostics (build 19). If the tablet comes back into
+ * recovery instead of the system, the next recovery session can read
+ * /data/media/0/t110-reboot-diag.txt: the recovery command file that
+ * could re-trigger recovery, and the kernel log tail, which holds the
+ * "88pm822: reboot action=... cmd=... -> reg 0xef=0x.." line proving
+ * what the PMIC was told. Best effort, never blocks the reboot. */
+static char diag_buf[131072];
+
+static void diag_write(int fd, const char *s)
+{ xwrite(fd, s, slen(s)); }
+
+static void save_diag(void)
+{
+    static const char *const paths[] = {
+        "/data/media/0/t110-reboot-diag.txt",
+        "/sdcard/t110-reboot-diag.txt", 0 };
+    static char cmdbuf[512];
+    int cn = 0;
+    int cf = xopen("/cache/recovery/command", O_RDONLY, 0);
+    if (cf >= 0) {
+        cn = xread(cf, cmdbuf, (int)sizeof(cmdbuf) - 1);
+        xclose(cf);
+        if (cn < 0) cn = 0;
+    }
+    cmdbuf[cn] = 0;
+    /* SYSLOG_ACTION_READ_ALL: returns the newest bytes that fit. */
+    int kn = sys3(SYS_syslog, 3, (int)diag_buf,
+                  (int)sizeof(diag_buf));
+    if (kn < 0) kn = 0;
+    for (int i = 0; paths[i]; i++) {
+        int fd = xopen(paths[i], O_WRONLY_CREAT_TRUNC, 0644);
+        if (fd < 0) continue;
+        diag_write(fd, "=== /cache/recovery/command ");
+        diag_write(fd, cf >= 0 ? "(present) ===\n" : "(absent) ===\n");
+        diag_write(fd, cmdbuf);
+        diag_write(fd, "\n=== kernel log tail ===\n");
+        xwrite(fd, diag_buf, kn);
+        xclose(fd);
+        report(i == 0 ? "Diagnostics saved to t110-reboot-diag.txt"
+                      : "Diagnostics saved to /sdcard");
+        break;
+    }
+    /* A leftover recovery command would send the next boot straight
+     * back into recovery: remove it (harmless if absent). */
+    sys3(SYS_unlink, (int)"/cache/recovery/command", 0, 0);
+    sys3(SYS_sync, 0, 0, 0);
+}
+
 /* Explicit recovery-done reboot: clears the sticky PMIC
  * recovery flag. LINUX_REBOOT_CMD_RESTART2 passes the
  * command string to kernel_restart(); the 88PM822 reboot
@@ -1235,6 +1284,7 @@ static void reboot_system(void)
 {
     report("Reboot to system with recovery_done "
            "(clears PMIC flag).");
+    save_diag();
     sys3(SYS_sync, 0, 0, 0);
     int r = sys4(SYS_reboot, 0xfee1dead, 672274793,
                  0xa1b2c3d4, (int)"recovery_done");
