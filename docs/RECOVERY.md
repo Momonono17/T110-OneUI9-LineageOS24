@@ -278,3 +278,64 @@ fallback needs a PC. The redirect also means any script
 asking this recovery to reboot to recovery or download
 lands in the system instead — intended here, surprising
 anywhere else.
+
+## Build 19: home-made recovery, no third-party recovery
+
+Build 18 is superseded. Build 19 is a home-made graphical
+recovery written for this project
+(`recovery/t110-recovery.c`, static ARM32, no libc, raw
+syscalls), installed as `/system/bin/recovery` in the base
+LineageOS 24 recovery ramdisk. The ramdisk base only
+provides init, toybox and filesystem tools; the recovery
+binary, splash and menu are project code. No third-party
+recovery binary or branding is included: the pack script
+sweeps every ramdisk entry, the finished image and the ZIP
+for third-party recovery names and fails on any hit, and
+the base splash artwork (`res/images/*`, 46 files) is
+removed. English only, no French UI string in any file
+this project authors.
+
+- Splash: deep navy, iris icon badge, "T110 RECOVERY"
+  from the first frame. Portrait 600x1024 logical canvas
+  rotated into the 1024x600 framebuffer, every virtual
+  page drawn, waiting screens redrawn every 400 ms,
+  exclusive input grab, touch plus Volume/Power/Home,
+  orientation check first, log at
+  `/tmp/t110-recovery.log`, text fallback with a
+  Volume-down reboot exit if the framebuffer fails.
+- Menu: Note 7 style deep navy tiles, one Material Icons
+  glyph per option (Install, Wipe, Backup, Restore,
+  Mount, Settings, Advanced, Reboot). Icons: Material
+  Icons by Google, Apache License 2.0, pinned commit and
+  font SHA-256 in `recovery/README.md`, rendered by
+  `scripts/make-recovery-icons.py`. No Samsung asset, no
+  generated image.
+- Install: ZIP from SD card or internal storage. The
+  signer certificate inside the ZIP must pin to the
+  project key or the public AOSP testkey, the whole-ZIP
+  SHA-256 is shown, and confirmation is required.
+  Honest limit: this is certificate pinning plus
+  fingerprint confirmation, not a full PKCS7 whole-file
+  verification. The ZIP `update-binary` must be a stored
+  entry, as in this project's packages.
+- Wipe: cache format, data wipe keeping internal
+  storage, full data format. Backup/restore: raw images
+  of KERNEL, RECOVERY, SYSTEM, EFS and CACHE on the SD
+  card (`t110-backup/`, with SHA256SUMS on backup).
+  Mount toggles for SD, data and cache. Settings:
+  orientation flip, brightness, about. Advanced: log
+  view, ADB start, orientation flip.
+- PM822 guard: reboot targets are System and Power Off
+  only. System is sent as `recovery_done`, clearing the
+  sticky flag; `/system/bin/reboot` refuses every other
+  target. Recovery entry stays hardware keys only.
+- Image 12,107,776 bytes, SHA-256
+  `c8da599f3a676fb395dfc61f5caf672e2de7be02bc3094ca14cc0aec76266321`,
+  name `goyawifi`, kernel byte-identical to the pinned
+  base recovery image, 475,136 bytes spare in the
+  12 MiB RECOVERY partition. Packed by
+  `scripts/pack-home-recovery.py`, binary built by
+  `scripts/build-t110-recovery.sh`. Untested on hardware:
+  first boot risk is a black screen or dead touch, with
+  ADB and the Volume-down text-fallback exit as rescue,
+  and boot/system/data untouched by the ZIP.

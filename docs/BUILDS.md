@@ -470,3 +470,36 @@ delivery and must not be delivered.
   `c88f6020211bd7323befe2e3b26e7bd7a2a5238c15f56c794934895bd0fddf7d`.
 - Recovery only: the ZIP writes only the RECOVERY
   partition (`mmcblk0p9`); boot, system and data unchanged.
+
+Build 19 variants (2026-12-21, home-made recovery,
+recovery only, untested on hardware):
+
+Build 18 is superseded: the recovery is no longer based
+on a third-party recovery. Build 19 is project code
+(`recovery/t110-recovery.c`, static ARM32, 54,532 bytes)
+running as `/system/bin/recovery` in the base ramdisk,
+with its own Note 7 style splash and icon menu, English
+only, and no third-party recovery binary or branding
+anywhere in the image or ZIP (pack sweep, zero hits;
+base splash artwork removed). Install from SD/internal
+storage with signer certificate pinning and SHA-256
+confirmation, wipe cache/data/format, backup/restore of
+KERNEL/RECOVERY/SYSTEM/EFS/CACHE images on SD, mount,
+settings, advanced log/ADB, and Reboot with System and
+Power Off only, System sent as `recovery_done` to clear
+the PM822 flag. Image 12,107,776 bytes, SHA-256
+`c8da599f3a676fb395dfc61f5caf672e2de7be02bc3094ca14cc0aec76266321`,
+name `goyawifi`, kernel byte-identical to the pinned
+base recovery image, 475,136 bytes spare in the 12 MiB
+RECOVERY partition. See `docs/RECOVERY.md`.
+
+- `t110-oneui9-build19-recovery.zip` — project key.
+  13,954,448 bytes, SHA-256
+  `d1c432b2f6ced825c71b52bc75e9fedc09428dbbdb354599aaa6468432e95dd1`.
+- `t110-oneui9-build19-recovery-losrecovery.zip` — public
+  AOSP testkey. 13,954,839 bytes, SHA-256
+  `0e92ae609cca9aa4b7c161c1ed5de94b674c35befd029621de0fd28ad5a3a4db`.
+- Signed regions byte-identical:
+  `c0779275a1fa951d8b5e0c7f7f5d71f3a669c7a67bd90edd93f42fc5ad19770c`.
+- Recovery only: the ZIP writes only the RECOVERY
+  partition; boot, system and data unchanged.
